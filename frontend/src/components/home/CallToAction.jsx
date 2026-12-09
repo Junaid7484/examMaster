@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
   GraduationCap,
@@ -5,10 +6,41 @@ import {
   Trophy,
   BookOpen,
   Target,
+  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import api from "../../services/api";
 
 const CallToAction = () => {
+  const [totalStudents, setTotalStudents] = useState(null);
+  const [statsError, setStatsError] = useState(false);
+
+  const fetchOverview = useCallback(async () => {
+    try {
+      setStatsError(false);
+
+      const response = await api.get("/tests/public/overview");
+
+      const statistics = response.data?.data?.statistics;
+
+      if (statistics && Number.isFinite(Number(statistics.totalStudents))) {
+        setTotalStudents(Number(statistics.totalStudents));
+      } else {
+        setStatsError(true);
+      }
+    } catch (error) {
+      console.error("CTA statistics fetch error:", error);
+      setStatsError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchOverview();
+  }, [fetchOverview]);
+
+  const formatStudents = (count) =>
+    new Intl.NumberFormat("en-IN").format(count);
+
   return (
     <section className="bg-white px-5 py-16 sm:px-8 sm:py-20 lg:px-10 lg:py-24">
       <div className="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-violet-700 via-violet-800 to-purple-950 px-6 py-14 shadow-2xl shadow-violet-200 sm:px-12 sm:py-20 lg:px-20">
@@ -27,6 +59,14 @@ const CallToAction = () => {
             <Sparkles size={16} />
             YOUR FUTURE STARTS TODAY
           </div>
+
+          {/* Live student count */}
+          {totalStudents !== null && (
+            <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-violet-100">
+              <GraduationCap size={16} className="text-violet-200" />
+              Join {formatStudents(totalStudents)}+ registered students
+            </div>
+          )}
 
           {/* Heading */}
           <h2 className="mt-7 text-3xl leading-tight font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
@@ -77,6 +117,17 @@ const CallToAction = () => {
               Learn Every Day
             </div>
           </div>
+
+          {/* Retry statistics if the API is unavailable */}
+          {statsError && (
+            <button
+              onClick={fetchOverview}
+              className="mt-6 inline-flex items-center gap-2 text-xs font-medium text-violet-200 transition hover:text-white"
+            >
+              <RefreshCw size={13} />
+              Refresh student statistics
+            </button>
+          )}
         </div>
       </div>
     </section>

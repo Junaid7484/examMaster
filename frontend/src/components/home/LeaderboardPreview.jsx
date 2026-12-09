@@ -1,18 +1,49 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trophy, Medal, ArrowRight, Crown } from "lucide-react";
-import { leaderboard } from "../../data/homeData";
+
+import api from "../../services/api";
 
 const LeaderboardPreview = () => {
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  // Fetch real leaderboard data from backend
+  useEffect(() => {
+    const fetchLeaderboard = async () => {
+      try {
+        setLoading(true);
+        setError(false);
+
+        const response = await api.get("/attempts/leaderboard");
+
+        const leaderboardData = response.data?.data?.students;
+
+        setStudents(
+          Array.isArray(leaderboardData) ? leaderboardData.slice(0, 4) : [],
+        );
+      } catch (err) {
+        console.error("Homepage Leaderboard Error:", err);
+        setError(true);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchLeaderboard();
+  }, []);
+
   const getRankStyle = (rank) => {
-    if (rank === 1) {
+    if (Number(rank) === 1) {
       return "bg-amber-100 text-amber-700";
     }
 
-    if (rank === 2) {
+    if (Number(rank) === 2) {
       return "bg-slate-200 text-slate-700";
     }
 
-    if (rank === 3) {
+    if (Number(rank) === 3) {
       return "bg-orange-100 text-orange-700";
     }
 
@@ -20,8 +51,10 @@ const LeaderboardPreview = () => {
   };
 
   const getRankIcon = (rank) => {
-    if (rank === 1) return Crown;
-    if (rank === 2 || rank === 3) return Medal;
+    if (Number(rank) === 1) return Crown;
+
+    if ([2, 3].includes(Number(rank))) return Medal;
+
     return null;
   };
 
@@ -65,12 +98,12 @@ const LeaderboardPreview = () => {
           </div>
         </div>
 
-        {/* Leaderboard card */}
+        {/* Live Leaderboard Card */}
         <div className="relative">
           <div className="absolute -inset-4 rounded-3xl bg-violet-200/40 blur-2xl" />
 
           <div className="relative overflow-hidden rounded-3xl border border-violet-100 bg-white shadow-2xl shadow-violet-100">
-            {/* Card header */}
+            {/* Header */}
             <div className="flex items-center justify-between bg-gradient-to-r from-violet-700 to-purple-700 px-6 py-6 text-white sm:px-8">
               <div>
                 <p className="text-xs font-semibold tracking-widest text-violet-200">
@@ -80,7 +113,7 @@ const LeaderboardPreview = () => {
                 <h3 className="mt-2 text-2xl font-extrabold">Top Performers</h3>
 
                 <p className="mt-1 text-xs text-violet-200">
-                  Sample student leaderboard
+                  Live student rankings
                 </p>
               </div>
 
@@ -89,55 +122,87 @@ const LeaderboardPreview = () => {
               </div>
             </div>
 
-            {/* Student rankings */}
+            {/* Student Rankings */}
             <div className="space-y-3 p-5 sm:p-7">
-              {leaderboard.map((student) => {
-                const RankIcon = getRankIcon(student.rank);
+              {loading ? (
+                <div className="py-12 text-center">
+                  <div className="mx-auto h-9 w-9 animate-spin rounded-full border-4 border-violet-100 border-t-violet-600" />
 
-                return (
-                  <div
-                    key={student.id}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 transition hover:border-violet-200 hover:bg-violet-50/60 sm:gap-4 sm:p-4"
-                  >
-                    {/* Rank */}
+                  <p className="mt-4 text-sm text-slate-500">
+                    Loading live rankings...
+                  </p>
+                </div>
+              ) : error ? (
+                <div className="py-10 text-center">
+                  <p className="text-sm font-semibold text-red-600">
+                    Unable to load leaderboard.
+                  </p>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Please visit the full leaderboard and try again.
+                  </p>
+                </div>
+              ) : students.length === 0 ? (
+                <div className="py-10 text-center">
+                  <Trophy size={35} className="mx-auto text-violet-400" />
+
+                  <p className="mt-3 font-semibold text-slate-700">
+                    No rankings yet
+                  </p>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Complete a test to appear on the leaderboard.
+                  </p>
+                </div>
+              ) : (
+                students.map((student) => {
+                  const RankIcon = getRankIcon(student.rank);
+
+                  return (
                     <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold ${getRankStyle(student.rank)}`}
+                      key={student.id}
+                      className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 transition hover:border-violet-200 hover:bg-violet-50/60 sm:gap-4 sm:p-4"
                     >
-                      {RankIcon ? <RankIcon size={21} /> : `#${student.rank}`}
+                      {/* Rank */}
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold ${getRankStyle(student.rank)}`}
+                      >
+                        {RankIcon ? <RankIcon size={21} /> : `#${student.rank}`}
+                      </div>
+
+                      {/* Student Initial */}
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 to-purple-200 text-sm font-extrabold text-violet-800">
+                        {student.name?.charAt(0)?.toUpperCase() || "S"}
+                      </div>
+
+                      {/* Student Name */}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-900">
+                          {student.name}
+                        </p>
+
+                        <p className="mt-1 text-xs text-slate-500">
+                          Rank #{student.rank}
+                        </p>
+                      </div>
+
+                      {/* Average Score */}
+                      <div className="text-right">
+                        <p className="text-lg font-extrabold text-violet-700">
+                          {Number(student.score || 0).toFixed(0)}%
+                        </p>
+
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                          Average Score
+                        </p>
+                      </div>
                     </div>
-
-                    {/* Student initials */}
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 to-purple-200 text-sm font-extrabold text-violet-800">
-                      {student.name.charAt(0)}
-                    </div>
-
-                    {/* Student name */}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {student.name}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-500">
-                        Rank #{student.rank}
-                      </p>
-                    </div>
-
-                    {/* Score */}
-                    <div className="text-right">
-                      <p className="text-lg font-extrabold text-violet-700">
-                        {student.score}
-                      </p>
-
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                        Score
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
-            {/* Card footer */}
+            {/* Footer */}
             <div className="border-t border-violet-100 bg-violet-50/70 px-6 py-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
@@ -155,7 +220,7 @@ const LeaderboardPreview = () => {
               </div>
 
               <p className="mt-3 text-[11px] leading-5 text-slate-400">
-                Illustrative data. Real rankings will be database-driven.
+                Rankings are calculated from actual student test results.
               </p>
             </div>
           </div>

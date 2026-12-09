@@ -1,22 +1,91 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   Clock,
   ArrowRight,
   Search,
   FileQuestion,
+  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { featuredTests } from "../../data/homeData";
+import api from "../../services/api";
 
 const FeaturedTests = () => {
   const [search, setSearch] = useState("");
+  const [tests, setTests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredTests = featuredTests.filter((test) =>
-    `${test.title} ${test.category}`
+  const fetchFeaturedTests = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/tests/public/overview");
+
+      const featuredTests = response.data?.data?.featuredTests;
+
+      if (!Array.isArray(featuredTests)) {
+        throw new Error("Featured tests data is not available.");
+      }
+
+      setTests(featuredTests);
+    } catch (err) {
+      console.error("Featured tests fetch error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to load featured tests. Please try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchFeaturedTests();
+  }, [fetchFeaturedTests]);
+
+  const filteredTests = tests.filter((test) =>
+    `${test.title || ""} ${test.category || ""}`
       .toLowerCase()
       .includes(search.toLowerCase()),
   );
+
+  const getQuestionCount = (test) => {
+    if (typeof test.questions === "number") {
+      return test.questions;
+    }
+
+    if (Array.isArray(test.questions)) {
+      return test.questions.length;
+    }
+
+    return test.totalQuestions ?? 0;
+  };
+
+  const getDuration = (duration) => {
+    if (typeof duration === "number") {
+      return `${duration} min`;
+    }
+
+    return duration || "Not specified";
+  };
+
+  const isFreeTest = (test) => {
+    return (
+      test.accessType?.toLowerCase() === "free" || Number(test.price || 0) === 0
+    );
+  };
+
+  const getPriceLabel = (test) => {
+    if (isFreeTest(test)) {
+      return "Free";
+    }
+
+    return `₹${Number(test.price || 0).toLocaleString("en-IN")}`;
+  };
 
   return (
     <section className="bg-violet-50/60 py-16 sm:py-20 lg:py-24" id="tests">
@@ -49,83 +118,119 @@ const FeaturedTests = () => {
           </div>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredTests.map((test) => (
-            <article
-              key={test.id}
-              className="flex flex-col rounded-2xl border border-violet-100 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-100"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
-                  <FileQuestion size={25} />
+        {loading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="animate-pulse rounded-2xl border border-violet-100 bg-white p-6"
+              >
+                <div className="flex justify-between">
+                  <div className="h-12 w-12 rounded-xl bg-violet-100" />
+                  <div className="h-8 w-16 rounded-full bg-slate-100" />
                 </div>
 
-                <span
-                  className={`rounded-full px-4 py-2 text-xs font-bold ${
-                    test.price === "Free"
-                      ? "bg-green-100 text-green-700"
-                      : "bg-amber-100 text-amber-700"
-                  }`}
-                >
-                  {test.price}
-                </span>
+                <div className="mt-6 h-3 w-24 rounded bg-violet-100" />
+                <div className="mt-3 h-6 w-3/4 rounded bg-slate-100" />
+                <div className="mt-8 h-4 w-1/2 rounded bg-slate-100" />
               </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-red-100 bg-white px-5 py-12 text-center">
+            <p className="text-sm font-medium text-red-600">{error}</p>
 
-              <p className="mt-6 text-xs font-bold uppercase tracking-wider text-violet-700">
-                {test.category}
-              </p>
+            <button
+              onClick={fetchFeaturedTests}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-800"
+            >
+              <RefreshCw size={16} />
+              Try Again
+            </button>
+          </div>
+        ) : filteredTests.length > 0 ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredTests.map((test) => (
+              <article
+                key={test._id || test.id}
+                className="flex flex-col rounded-2xl border border-violet-100 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-100"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-violet-700">
+                    <FileQuestion size={25} />
+                  </div>
 
-              <h3 className="mt-2 text-lg font-extrabold leading-snug text-slate-900">
-                {test.title}
-              </h3>
+                  <span
+                    className={`rounded-full px-4 py-2 text-xs font-bold ${
+                      isFreeTest(test)
+                        ? "bg-green-100 text-green-700"
+                        : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {getPriceLabel(test)}
+                  </span>
+                </div>
 
-              <div className="mt-6 flex flex-wrap gap-4 text-xs font-medium text-slate-500">
-                <span className="flex items-center gap-2">
-                  <BookOpen size={16} className="text-violet-600" />
-                  {test.questions} Questions
-                </span>
+                <p className="mt-6 text-xs font-bold uppercase tracking-wider text-violet-700">
+                  {test.category || "General"}
+                </p>
 
-                <span className="flex items-center gap-2">
-                  <Clock size={16} className="text-violet-600" />
-                  {test.duration}
-                </span>
-              </div>
+                <h3 className="mt-2 text-lg font-extrabold leading-snug text-slate-900">
+                  {test.title || "Untitled Test"}
+                </h3>
 
-              <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-5 mt-6">
-                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                  {test.difficulty}
-                </span>
+                <div className="mt-6 flex flex-wrap gap-4 text-xs font-medium text-slate-500">
+                  <span className="flex items-center gap-2">
+                    <BookOpen size={16} className="text-violet-600" />
+                    {getQuestionCount(test)} Questions
+                  </span>
 
-                <Link
-                  to="/tests"
-                  className="inline-flex items-center gap-2 text-sm font-bold text-violet-700 transition hover:text-violet-900"
-                >
-                  Explore
-                  <ArrowRight size={16} />
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
+                  <span className="flex items-center gap-2">
+                    <Clock size={16} className="text-violet-600" />
+                    {getDuration(test.duration)}
+                  </span>
+                </div>
 
-        {filteredTests.length === 0 && (
+                <div className="mt-auto mt-6 flex items-center justify-between border-t border-slate-100 pt-5">
+                  <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold capitalize text-slate-600">
+                    {test.difficulty || "All Levels"}
+                  </span>
+
+                  <Link
+                    to="/tests"
+                    className="inline-flex items-center gap-2 text-sm font-bold text-violet-700 transition hover:text-violet-900"
+                  >
+                    Explore
+                    <ArrowRight size={16} />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
           <div className="rounded-2xl border border-violet-100 bg-white px-5 py-14 text-center">
             <Search className="mx-auto text-violet-400" size={35} />
 
             <h3 className="mt-4 text-lg font-bold text-slate-800">
-              No tests found
+              {tests.length === 0
+                ? "No featured tests available"
+                : "No tests found"}
             </h3>
 
             <p className="mt-2 text-sm text-slate-500">
-              Try searching with a different subject or test name.
+              {tests.length === 0
+                ? "Published tests will appear here when they become available."
+                : "Try searching with a different subject or test name."}
             </p>
 
-            <button
-              onClick={() => setSearch("")}
-              className="mt-5 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-800"
-            >
-              Clear Search
-            </button>
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="mt-5 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-800"
+              >
+                Clear Search
+              </button>
+            )}
           </div>
         )}
 

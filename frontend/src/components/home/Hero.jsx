@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Trophy,
@@ -6,14 +7,73 @@ import {
   GraduationCap,
   Sparkles,
   TrendingUp,
+  Users,
+  FileQuestion,
+  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import api from "../../services/api";
+
 const Hero = () => {
-  const progressStats = [
-    { icon: BookOpen, value: "24", label: "Tests taken" },
-    { icon: Target, value: "92%", label: "Accuracy" },
-    { icon: Trophy, value: "#12", label: "Your rank" },
+  const [statistics, setStatistics] = useState({
+    totalStudents: 0,
+    totalTests: 0,
+    totalQuestions: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  // Fetch real platform statistics from backend
+  const fetchStatistics = async () => {
+    try {
+      setLoading(true);
+      setError(false);
+
+      const response = await api.get("/tests/public/overview");
+
+      const data = response.data?.data?.statistics;
+
+      if (!data) {
+        throw new Error("Invalid homepage statistics response.");
+      }
+
+      setStatistics({
+        totalStudents: Number(data.totalStudents) || 0,
+        totalTests: Number(data.totalTests) || 0,
+        totalQuestions: Number(data.totalQuestions) || 0,
+      });
+    } catch (err) {
+      console.error("Homepage Statistics Error:", err);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStatistics();
+  }, []);
+
+  const formatNumber = (value) => new Intl.NumberFormat("en-IN").format(value);
+
+  const platformStats = [
+    {
+      icon: Users,
+      value: statistics.totalStudents,
+      label: "Registered Students",
+    },
+    {
+      icon: BookOpen,
+      value: statistics.totalTests,
+      label: "Published Tests",
+    },
+    {
+      icon: FileQuestion,
+      value: statistics.totalQuestions,
+      label: "Total Questions",
+    },
   ];
 
   return (
@@ -22,7 +82,7 @@ const Hero = () => {
       <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-purple-200/40 blur-3xl" />
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-2 lg:gap-12 lg:px-10 lg:py-24">
-        {/* Hero content */}
+        {/* Hero Content */}
         <div className="max-w-2xl">
           <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white px-4 py-2 text-xs font-bold tracking-wide text-violet-700 shadow-sm">
             <GraduationCap size={17} />
@@ -41,9 +101,8 @@ const Hero = () => {
           </h1>
 
           <p className="mt-7 max-w-xl text-base leading-8 text-slate-600 sm:text-lg">
-            Practice, compete and improve with ExamMaster. Discover thousands of
-            questions, challenge yourself and track your performance in one
-            place.
+            Practice, compete and improve with ExamMaster. Explore published
+            tests, challenge yourself and track your performance in one place.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-4">
@@ -63,88 +122,108 @@ const Hero = () => {
             </Link>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center gap-4">
-            <div className="flex -space-x-3">
-              {["J", "A", "P", "R"].map((letter, index) => (
-                <div
-                  key={index}
-                  className="flex h-11 w-11 items-center justify-center rounded-full border-[3px] border-white bg-violet-100 font-bold text-violet-800 shadow-sm"
-                >
-                  {letter}
-                </div>
-              ))}
+          {/* Platform Trust Message */}
+          <div className="mt-10 flex flex-wrap items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border-[3px] border-white bg-violet-100 text-violet-700 shadow-sm">
+              <GraduationCap size={21} />
             </div>
 
             <div>
-              <div className="text-lg tracking-wider text-amber-500">★★★★★</div>
-              <p className="text-xs font-medium text-slate-500">
+              <div className="flex items-center gap-1 text-amber-500">
+                <Trophy size={15} />
+                <span className="text-sm font-bold text-slate-800">
+                  Learn. Practice. Achieve.
+                </span>
+              </div>
+
+              <p className="mt-1 text-xs font-medium text-slate-500">
                 Built for ambitious learners
               </p>
             </div>
           </div>
         </div>
 
-        {/* Dashboard preview */}
+        {/* Live Platform Statistics */}
         <div className="relative mx-auto w-full max-w-xl">
           <div className="absolute -inset-5 rounded-full bg-violet-300/30 blur-3xl" />
 
           <div className="relative rounded-3xl border border-violet-100 bg-white p-5 shadow-2xl shadow-violet-200/60 sm:p-8">
+            {/* Card Header */}
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-lg font-extrabold text-slate-900">
-                  Your Progress
+                  ExamMaster Overview
                 </p>
+
                 <p className="mt-1 text-xs text-slate-400">
-                  Sample dashboard preview
+                  Real platform statistics
                 </p>
               </div>
 
-              <span className="rounded-xl bg-green-50 px-3 py-2 text-xs font-bold text-green-700">
-                This Week
+              <span className="flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2 text-xs font-bold text-green-700">
+                <span className="h-2 w-2 rounded-full bg-green-500" />
+                Live Data
               </span>
             </div>
 
-            <div className="mt-9 flex flex-col items-center justify-between gap-7 sm:flex-row">
-              <div className="text-center sm:text-left">
-                <p className="text-sm font-medium text-slate-500">
-                  Average Score
-                </p>
+            {/* Main Statistics */}
+            <div className="mt-9 rounded-2xl bg-gradient-to-br from-violet-700 to-purple-800 p-6 text-white">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-violet-200">
+                    Total Learning Questions
+                  </p>
 
-                <h2 className="mt-2 text-5xl font-extrabold tracking-tight text-slate-900">
-                  87.5%
-                </h2>
+                  <h2 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-5xl">
+                    {loading
+                      ? "..."
+                      : error
+                        ? "--"
+                        : formatNumber(statistics.totalQuestions)}
+                  </h2>
 
-                <p className="mt-2 flex items-center justify-center gap-1 text-xs font-semibold text-green-600 sm:justify-start">
-                  <TrendingUp size={14} />
-                  Sample performance indicator
-                </p>
-              </div>
+                  <p className="mt-2 text-xs text-violet-200">
+                    Questions available in published tests
+                  </p>
+                </div>
 
-              <div className="flex h-32 w-32 shrink-0 items-center justify-center rounded-full bg-[conic-gradient(#7c3aed_0deg_313deg,#ede9fe_313deg_360deg)] p-3">
-                <div className="flex h-full w-full items-center justify-center rounded-full bg-white">
-                  <span className="text-2xl font-extrabold text-violet-700">
-                    87%
-                  </span>
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+                  <Target size={34} className="text-violet-100" />
                 </div>
               </div>
+
+              {error && (
+                <button
+                  onClick={fetchStatistics}
+                  className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white/15 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/25"
+                >
+                  <RefreshCw size={14} />
+                  Retry loading data
+                </button>
+              )}
             </div>
 
-            <div className="mt-9 grid grid-cols-3 gap-3">
-              {progressStats.map((item) => {
+            {/* Statistics Grid */}
+            <div className="mt-6 grid grid-cols-3 gap-3">
+              {platformStats.map((item) => {
                 const Icon = item.icon;
 
                 return (
                   <div
                     key={item.label}
-                    className="rounded-2xl bg-violet-50 px-2 py-4 text-center transition hover:bg-violet-100"
+                    className="rounded-2xl bg-violet-50 px-2 py-5 text-center transition hover:bg-violet-100"
                   >
-                    <Icon className="mx-auto text-violet-700" size={21} />
+                    <Icon className="mx-auto text-violet-700" size={23} />
 
-                    <p className="mt-2 text-xl font-extrabold text-slate-900">
-                      {item.value}
+                    <p className="mt-3 text-xl font-extrabold text-slate-900">
+                      {loading
+                        ? "..."
+                        : error
+                          ? "--"
+                          : formatNumber(item.value)}
                     </p>
 
-                    <p className="mt-1 text-[10px] font-medium text-slate-500 sm:text-xs">
+                    <p className="mt-1 text-[10px] font-medium leading-4 text-slate-500 sm:text-xs">
                       {item.label}
                     </p>
                   </div>
@@ -152,6 +231,7 @@ const Hero = () => {
               })}
             </div>
 
+            {/* Footer Message */}
             <div className="mt-6 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-violet-50 to-purple-50 p-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-amber-500 shadow-sm">
                 <Trophy size={21} />
@@ -159,10 +239,11 @@ const Hero = () => {
 
               <div>
                 <p className="text-sm font-bold text-slate-800">
-                  Achievement unlocked!
+                  Your learning journey starts here!
                 </p>
+
                 <p className="mt-1 text-xs text-slate-500">
-                  Keep learning and reach your goals.
+                  Practice regularly and achieve your goals.
                 </p>
               </div>
 
@@ -171,18 +252,25 @@ const Hero = () => {
                 size={20}
               />
             </div>
+
+            {error && (
+              <p className="mt-4 text-center text-xs text-red-500">
+                Unable to connect to the platform statistics service.
+              </p>
+            )}
           </div>
 
-          {/* Floating badge */}
+          {/* Floating Badge */}
           <div className="absolute -right-3 -top-5 hidden items-center gap-3 rounded-2xl border border-violet-100 bg-white p-4 shadow-xl sm:flex">
             <div className="rounded-xl bg-amber-50 p-2 text-amber-500">
-              <Trophy size={22} />
+              <TrendingUp size={22} />
             </div>
 
             <div>
-              <p className="text-xs font-bold text-slate-800">Top Performer</p>
+              <p className="text-xs font-bold text-slate-800">Keep Improving</p>
+
               <p className="mt-1 text-xs font-semibold text-green-600">
-                This Week
+                Every Test Matters
               </p>
             </div>
           </div>
