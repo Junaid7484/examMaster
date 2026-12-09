@@ -57,9 +57,6 @@ const uploadPDF = multer({
 // Get published tests
 router.get("/", getAllTests);
 
-// Get one published test
-router.get("/:id", getTestById);
-
 // ======================================================
 // ADMIN TEST ROUTES
 // ======================================================
@@ -77,6 +74,9 @@ router.get("/admin", protect, authorizeRoles("admin"), getAdminTests);
 
 // Get one admin test
 router.get("/admin/:id", protect, authorizeRoles("admin"), getAdminTestById);
+
+// Get one published test
+router.get("/:id", getTestById);
 
 // Extract questions from PDF
 router.post(
