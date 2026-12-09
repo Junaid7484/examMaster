@@ -18,6 +18,7 @@ const {
   updateTestStatus,
   deleteTest,
   getTestStatistics,
+  getPublicOverview,
 } = require("../controllers/testController");
 
 // ======================================================
@@ -34,7 +35,7 @@ const uploadPDF = multer({
   storage: multer.memoryStorage(),
 
   limits: {
-    fileSize: 10 * 1024 * 1024, // Maximum 10 MB
+    fileSize: 10 * 1024 * 1024,
     files: 1,
     fields: 5,
     fieldSize: 16 * 1024,
@@ -61,15 +62,16 @@ const uploadPDF = multer({
 // PUBLIC TEST ROUTES
 // ======================================================
 
+// Homepage overview: statistics, categories and featured tests
+router.get("/public/overview", getPublicOverview);
+
 // Get all published tests
 router.get("/", getAllTests);
 
 // ======================================================
 // ADMIN TEST ROUTES
-// Keep specific routes before dynamic routes.
 // ======================================================
 
-// Get test statistics
 router.get(
   "/admin/statistics",
   protect,
@@ -77,18 +79,15 @@ router.get(
   getTestStatistics,
 );
 
-// Get all admin tests
 router.get("/admin", protect, authorizeRoles("admin"), getAdminTests);
 
-// Get one admin test
 router.get("/admin/:id", protect, authorizeRoles("admin"), getAdminTestById);
 
 // ======================================================
 // PUBLIC DYNAMIC ROUTE
-// IMPORTANT: Keep this after all specific GET routes.
+// Keep after all specific GET routes.
 // ======================================================
 
-// Get one published test
 router.get("/:id", getTestById);
 
 // ======================================================

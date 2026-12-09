@@ -1300,6 +1300,132 @@ const getTestStatistics = async (req, res) => {
 };
 
 // ======================================================
+// PUBLIC HOMEPAGE OVERVIEW
+// ======================================================
+
+const getPublicOverview = async (req, res) => {
+  try {
+    const publishedFilter = {
+      status: "published",
+      isActive: true,
+    };
+
+    const [
+      totalStudents,
+      totalTests,
+      questionStatistics,
+      categories,
+      featuredTests,
+    ] = await Promise.all([
+      // Total registered students
+      Student.countDocuments({
+        role: "student",
+      }),
+
+      // Total published and active tests
+      Test.countDocuments(publishedFilter),
+
+      // Total questions across published tests
+      Test.aggregate([
+        {
+          $match: publishedFilter,
+        },
+        {
+          $project: {
+            questionCount: {
+              $size: {
+                $ifNull: ["$questions", []],
+              },
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalQuestions: {
+              $sum: "$questionCount",
+            },
+          },
+        },
+      ]),
+
+      // Categories and number of published tests in each
+      Test.aggregate([
+        {
+          $match: publishedFilter,
+        },
+        {
+          $group: {
+            _id: "$category",
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+            _id: 1,
+          },
+        },
+      ]),
+
+      // Latest six published tests
+      Test.aggregate([
+        {
+          $match: publishedFilter,
+        },
+        {
+          $sort: {
+            createdAt: -1,
+          },
+        },
+        {
+          $limit: 6,
+        },
+        {
+          $project: {
+            title: 1,
+            category: 1,
+            duration: 1,
+            difficulty: 1,
+            accessType: 1,
+            price: 1,
+            questions: {
+              $size: {
+                $ifNull: ["$questions", []],
+              },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        statistics: {
+          totalStudents,
+          totalTests,
+          totalQuestions: questionStatistics[0]?.totalQuestions || 0,
+        },
+
+        categories,
+
+        featuredTests,
+      },
+    });
+  } catch (error) {
+    console.error("Get Public Homepage Overview Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch homepage information.",
+    });
+  }
+};
+
+// ======================================================
 // EXPORT CONTROLLERS
 // ======================================================
 
@@ -1314,4 +1440,5 @@ module.exports = {
   updateTestStatus,
   deleteTest,
   getTestStatistics,
+  getPublicOverview,
 };
