@@ -1,6 +1,11 @@
 const express = require("express");
 const multer = require("multer");
+
 const router = express.Router();
+
+// ======================================================
+// CONTROLLERS
+// ======================================================
 
 const {
   createTest,
@@ -15,6 +20,10 @@ const {
   getTestStatistics,
 } = require("../controllers/testController");
 
+// ======================================================
+// MIDDLEWARE
+// ======================================================
+
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 
 // ======================================================
@@ -26,10 +35,10 @@ const uploadPDF = multer({
 
   limits: {
     fileSize: 10 * 1024 * 1024, // Maximum 10 MB
-    files: 1, // Only one PDF
-    fields: 5, // Maximum text fields
-    fieldSize: 16 * 1024, // Maximum 16 KB per field
-    parts: 6, // Maximum multipart parts
+    files: 1,
+    fields: 5,
+    fieldSize: 16 * 1024,
+    parts: 6,
     headerPairs: 100,
   },
 
@@ -40,8 +49,6 @@ const uploadPDF = multer({
 
     const isPDFMimeType = file.mimetype === "application/pdf";
 
-    // Accept a PDF extension or PDF MIME type.
-    // The controller separately verifies the actual PDF signature.
     if (!isPDFExtension && !isPDFMimeType) {
       return callback(new Error("Only PDF files are allowed."));
     }
@@ -54,11 +61,12 @@ const uploadPDF = multer({
 // PUBLIC TEST ROUTES
 // ======================================================
 
-// Get published tests
+// Get all published tests
 router.get("/", getAllTests);
 
 // ======================================================
 // ADMIN TEST ROUTES
+// Keep specific routes before dynamic routes.
 // ======================================================
 
 // Get test statistics
@@ -75,10 +83,18 @@ router.get("/admin", protect, authorizeRoles("admin"), getAdminTests);
 // Get one admin test
 router.get("/admin/:id", protect, authorizeRoles("admin"), getAdminTestById);
 
+// ======================================================
+// PUBLIC DYNAMIC ROUTE
+// IMPORTANT: Keep this after all specific GET routes.
+// ======================================================
+
 // Get one published test
 router.get("/:id", getTestById);
 
-// Extract questions from PDF
+// ======================================================
+// ADMIN PDF EXTRACTION ROUTE
+// ======================================================
+
 router.post(
   "/extract-questions",
   protect,
@@ -87,16 +103,28 @@ router.post(
   extractQuestionsFromPDF,
 );
 
-// Create test
+// ======================================================
+// ADMIN CREATE TEST
+// ======================================================
+
 router.post("/", protect, authorizeRoles("admin"), createTest);
 
-// Update test status
+// ======================================================
+// ADMIN UPDATE TEST STATUS
+// ======================================================
+
 router.patch("/:id/status", protect, authorizeRoles("admin"), updateTestStatus);
 
-// Update test
+// ======================================================
+// ADMIN UPDATE TEST
+// ======================================================
+
 router.patch("/:id", protect, authorizeRoles("admin"), updateTest);
 
-// Delete test
+// ======================================================
+// ADMIN DELETE TEST
+// ======================================================
+
 router.delete("/:id", protect, authorizeRoles("admin"), deleteTest);
 
 // ======================================================
