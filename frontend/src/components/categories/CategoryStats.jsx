@@ -1,22 +1,43 @@
+import { useCallback, useEffect, useState } from "react";
 import { BookOpen, Layers3, GraduationCap } from "lucide-react";
+import api from "../../services/api";
 
-const CategoryStats = ({ categories }) => {
-  const totalCategories = categories.length;
+const CategoryStats = () => {
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const totalTests = categories.reduce((total, category) => {
-    const count = Number(category.tests);
-    return total + (Number.isFinite(count) ? count : 0);
-  }, 0);
+  const fetchCategories = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/exam-categories");
+
+      const categoryData = response.data?.categories;
+
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
+    } catch (err) {
+      console.error("Failed to load category statistics:", err);
+      setError("Unable to load category statistics.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   const stats = [
     {
       label: "Learning Categories",
-      value: totalCategories,
+      value: loading ? "..." : categories.length,
       icon: Layers3,
     },
     {
       label: "Listed Tests",
-      value: totalTests,
+      value: "Explore Tests",
       icon: BookOpen,
     },
     {
@@ -45,12 +66,27 @@ const CategoryStats = ({ categories }) => {
                 <p className="text-2xl font-extrabold text-slate-900">
                   {stat.value}
                 </p>
+
                 <p className="mt-1 text-sm text-slate-500">{stat.label}</p>
               </div>
             </div>
           );
         })}
       </div>
+
+      {error && (
+        <div className="mx-auto mt-4 max-w-7xl text-center">
+          <p className="text-sm text-red-600">{error}</p>
+
+          <button
+            type="button"
+            onClick={fetchCategories}
+            className="mt-2 text-sm font-semibold text-purple-700 hover:text-purple-800"
+          >
+            Try Again
+          </button>
+        </div>
+      )}
     </section>
   );
 };

@@ -15,6 +15,9 @@ import {
   FileEdit,
   Layers,
   Wallet,
+  GraduationCap,
+  Library,
+  FolderOpen,
 } from "lucide-react";
 
 import api from "../../../services/api";
@@ -22,7 +25,7 @@ import api from "../../../services/api";
 const AdminTestList = () => {
   const navigate = useNavigate();
   const requestIdRef = useRef(0);
-  const mountedRef = useRef(true);
+  const mountedRef = useRef(false);
 
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -48,7 +51,6 @@ const AdminTestList = () => {
     totalPages: 1,
   });
 
-  // Prevent state updates after unmount.
   useEffect(() => {
     mountedRef.current = true;
 
@@ -58,7 +60,7 @@ const AdminTestList = () => {
     };
   }, []);
 
-  // Debounce search input.
+  // Debounce search.
   useEffect(() => {
     const timeout = setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -88,7 +90,7 @@ const AdminTestList = () => {
     }
   }, []);
 
-  // Fetch tests with pagination, search and status filtering.
+  // Fetch tests.
   const fetchTests = useCallback(async () => {
     const currentRequestId = ++requestIdRef.current;
 
@@ -103,38 +105,25 @@ const AdminTestList = () => {
         search: debouncedSearch,
       };
 
-      // IMPORTANT:
-      // Do not send an empty status parameter.
-      // The backend interprets an omitted status as All Statuses.
       if (status) {
         params.status = status;
       }
 
-      const response = await api.get("/tests/admin", {
-        params,
-      });
+      const response = await api.get("/tests/admin", { params });
 
-      // Ignore outdated responses.
       if (!mountedRef.current || currentRequestId !== requestIdRef.current) {
         return;
       }
 
       const data = response.data?.data || response.data;
-
       const fetchedTests = Array.isArray(data.tests) ? data.tests : [];
 
       const total = Number(data.pagination?.total) || 0;
-
       const totalPages = Math.max(1, Number(data.pagination?.totalPages) || 1);
 
       setTests(fetchedTests);
+      setPagination({ total, totalPages });
 
-      setPagination({
-        total,
-        totalPages,
-      });
-
-      // If the current page no longer exists, move to the last page.
       if (page > totalPages) {
         setPage(totalPages);
       }
@@ -164,14 +153,13 @@ const AdminTestList = () => {
     fetchStatistics();
   }, [fetchStatistics]);
 
-  // Refresh tests and statistics.
+  // Refresh.
   const handleRefresh = async () => {
     setActionError("");
-
     await Promise.all([fetchTests(), fetchStatistics()]);
   };
 
-  // Publish or archive a test.
+  // Publish / archive.
   const handleStatusChange = async (test, newStatus) => {
     if (actionLoading) return;
 
@@ -207,7 +195,7 @@ const AdminTestList = () => {
     }
   };
 
-  // Delete test.
+  // Delete.
   const handleDelete = async (test) => {
     if (actionLoading) return;
 
@@ -225,8 +213,6 @@ const AdminTestList = () => {
 
       if (!mountedRef.current) return;
 
-      // If this was the only item on the page,
-      // move to the previous page.
       if (tests.length === 1 && page > 1) {
         setPage((current) => current - 1);
       } else {
@@ -247,14 +233,42 @@ const AdminTestList = () => {
     }
   };
 
-  // Status badge styles.
+  // Safely display populated or legacy hierarchy values.
+  const getDisplayName = (value, fallback = "") => {
+    if (!value) return fallback;
+
+    if (typeof value === "string") {
+      return value;
+    }
+
+    return value.name || value.title || value.label || fallback;
+  };
+
+  const getTestHierarchy = (test) => {
+    const category = getDisplayName(
+      test.examCategory,
+      test.category || "Uncategorized",
+    );
+
+    const subject = getDisplayName(test.subjectRef, test.subject || "");
+
+    const series = getDisplayName(test.testSeries, "");
+    const chapter = getDisplayName(test.chapter, "");
+
+    return {
+      category,
+      subject,
+      series,
+      chapter,
+    };
+  };
+
   const statusStyles = {
     published: "bg-green-100 text-green-700",
     draft: "bg-amber-100 text-amber-700",
     archived: "bg-gray-100 text-gray-600",
   };
 
-  // Statistics cards.
   const statisticCards = [
     {
       title: "Total Tests",
@@ -297,7 +311,8 @@ const AdminTestList = () => {
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
-        {/* Header */}
+        {/* HEADER */}
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-violet-600">
@@ -322,7 +337,34 @@ const AdminTestList = () => {
           </Link>
         </div>
 
-        {/* Statistics */}
+        {/* ACADEMIC ORGANIZATION SHORTCUT */}
+
+        <div className="flex flex-col gap-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-white p-3 text-violet-700 shadow-sm">
+              <GraduationCap size={23} />
+            </div>
+
+            <div>
+              <h2 className="font-bold text-gray-900">Academic Organization</h2>
+
+              <p className="mt-1 text-sm text-gray-600">
+                Manage exam categories, subjects, test series and chapters.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to="/admin/academic-management"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 transition hover:bg-violet-100"
+          >
+            <Library size={17} />
+            Manage Academics
+          </Link>
+        </div>
+
+        {/* STATISTICS */}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {statisticCards.map((card) => {
             const Icon = card.icon;
@@ -352,7 +394,8 @@ const AdminTestList = () => {
           })}
         </div>
 
-        {/* Search and Filters */}
+        {/* SEARCH AND FILTERS */}
+
         <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 sm:flex-row">
           <div className="relative flex-1">
             <Search
@@ -398,7 +441,8 @@ const AdminTestList = () => {
           </button>
         </div>
 
-        {/* Action Error */}
+        {/* ACTION ERROR */}
+
         {actionError && (
           <div
             role="alert"
@@ -418,7 +462,8 @@ const AdminTestList = () => {
           </div>
         )}
 
-        {/* Test List */}
+        {/* TEST LIST */}
+
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
           {loading ? (
             <div className="flex min-h-64 items-center justify-center gap-3 text-violet-600">
@@ -487,10 +532,11 @@ const AdminTestList = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[1100px] text-left">
                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                   <tr>
                     <th className="px-6 py-4">Test</th>
+                    <th className="px-6 py-4">Academic Hierarchy</th>
                     <th className="px-6 py-4">Difficulty</th>
                     <th className="px-6 py-4">Questions</th>
                     <th className="px-6 py-4">Access</th>
@@ -518,34 +564,80 @@ const AdminTestList = () => {
 
                     const actionType = isPublished ? "archive" : "publish";
 
+                    const hierarchy = getTestHierarchy(test);
+
                     return (
                       <tr
                         key={test._id}
                         className="transition hover:bg-violet-50/40"
                       >
-                        {/* Test Details */}
+                        {/* TEST */}
+
                         <td className="px-6 py-4">
-                          <p className="max-w-sm truncate font-semibold text-gray-900">
+                          <p className="max-w-xs truncate font-semibold text-gray-900">
                             {test.title || "Untitled Test"}
                           </p>
 
                           <p className="mt-1 text-xs text-gray-500">
-                            {test.category || "Uncategorized"}
-                            {test.subject ? ` • ${test.subject}` : ""}
+                            {hierarchy.category}
+                            {hierarchy.subject ? ` • ${hierarchy.subject}` : ""}
                           </p>
                         </td>
 
-                        {/* Difficulty */}
+                        {/* ACADEMIC HIERARCHY */}
+
+                        <td className="px-6 py-4">
+                          <div className="min-w-[220px] space-y-1.5">
+                            <p className="flex items-center gap-2 text-xs font-semibold text-violet-700">
+                              <GraduationCap size={14} />
+                              {hierarchy.category}
+                            </p>
+
+                            {hierarchy.subject && (
+                              <p className="flex items-center gap-2 text-xs text-gray-600">
+                                <BookOpen size={13} />
+                                {hierarchy.subject}
+                              </p>
+                            )}
+
+                            {hierarchy.series && (
+                              <p className="flex items-center gap-2 text-xs text-gray-600">
+                                <Layers size={13} />
+                                {hierarchy.series}
+                              </p>
+                            )}
+
+                            {hierarchy.chapter && (
+                              <p className="flex items-center gap-2 text-xs text-gray-500">
+                                <FolderOpen size={13} />
+                                {hierarchy.chapter}
+                              </p>
+                            )}
+
+                            {!hierarchy.subject &&
+                              !hierarchy.series &&
+                              !hierarchy.chapter && (
+                                <span className="text-xs text-gray-400">
+                                  Legacy test organization
+                                </span>
+                              )}
+                          </div>
+                        </td>
+
+                        {/* DIFFICULTY */}
+
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {test.difficulty || "Not set"}
                         </td>
 
-                        {/* Questions */}
+                        {/* QUESTIONS */}
+
                         <td className="px-6 py-4 text-sm text-gray-600">
                           {test.questions?.length || 0}
                         </td>
 
-                        {/* Access */}
+                        {/* ACCESS */}
+
                         <td className="px-6 py-4 text-sm capitalize text-gray-700">
                           {test.accessType || "free"}
 
@@ -556,7 +648,8 @@ const AdminTestList = () => {
                           )}
                         </td>
 
-                        {/* Status */}
+                        {/* STATUS */}
+
                         <td className="px-6 py-4">
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${
@@ -569,10 +662,10 @@ const AdminTestList = () => {
                           </span>
                         </td>
 
-                        {/* Actions */}
+                        {/* ACTIONS */}
+
                         <td className="px-6 py-4">
                           <div className="flex justify-end gap-2">
-                            {/* Preview */}
                             <button
                               type="button"
                               title="Preview test"
@@ -586,7 +679,6 @@ const AdminTestList = () => {
                               <Eye size={16} />
                             </button>
 
-                            {/* Edit */}
                             <button
                               type="button"
                               title="Edit test"
@@ -600,7 +692,6 @@ const AdminTestList = () => {
                               <Edit size={16} />
                             </button>
 
-                            {/* Publish / Archive */}
                             <button
                               type="button"
                               title={
@@ -629,7 +720,6 @@ const AdminTestList = () => {
                               )}
                             </button>
 
-                            {/* Delete */}
                             <button
                               type="button"
                               title="Delete test"
@@ -657,7 +747,8 @@ const AdminTestList = () => {
             </div>
           )}
 
-          {/* Pagination */}
+          {/* PAGINATION */}
+
           {!loading && !error && tests.length > 0 && (
             <div className="flex flex-col gap-3 border-t border-gray-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-gray-500">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
   Trophy,
@@ -26,7 +26,7 @@ const Hero = () => {
   const [error, setError] = useState(false);
 
   // Fetch real platform statistics from backend
-  const fetchStatistics = async () => {
+  const fetchStatistics = useCallback(async () => {
     try {
       setLoading(true);
       setError(false);
@@ -50,11 +50,11 @@ const Hero = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchStatistics();
-  }, []);
+  }, [fetchStatistics]);
 
   const formatNumber = (value) => new Intl.NumberFormat("en-IN").format(value);
 

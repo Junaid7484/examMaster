@@ -43,6 +43,32 @@ const categoryStyles = [
 const getCategoryDescription = (name) =>
   `Explore practice tests and improve your knowledge in ${name}.`;
 
+const formatCategory = (category, index) => {
+  const name =
+    typeof category === "string"
+      ? category.trim()
+      : String(
+          category?.name || category?.category || category?._id || "",
+        ).trim();
+
+  if (!name) return null;
+
+  const style = categoryStyles[index % categoryStyles.length];
+
+  const testCount = Number(
+    category?.tests ?? category?.count ?? category?.totalTests ?? 0,
+  );
+
+  return {
+    id: category?._id || category?.id || name,
+    name,
+    tests: Number.isFinite(testCount) ? testCount : 0,
+    description: category?.description || getCategoryDescription(name),
+    icon: style.icon,
+    color: style.color,
+  };
+};
+
 const Categories = () => {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,21 +88,7 @@ const Categories = () => {
       }
 
       const formattedCategories = categoryData
-        .map((category, index) => {
-          const name = category.name || category.category || category._id || "";
-
-          if (!name) return null;
-
-          const style = categoryStyles[index % categoryStyles.length];
-
-          return {
-            name,
-            tests: category.tests ?? category.count ?? category.totalTests ?? 0,
-            description: category.description || getCategoryDescription(name),
-            icon: style.icon,
-            color: style.color,
-          };
-        })
+        .map(formatCategory)
         .filter(Boolean);
 
       setCategories(formattedCategories);
@@ -100,6 +112,7 @@ const Categories = () => {
   return (
     <section className="bg-white py-16 sm:py-20 lg:py-24" id="categories">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
+        {/* Section Heading */}
         <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-xs font-extrabold tracking-[0.2em] text-violet-700">
@@ -125,6 +138,7 @@ const Categories = () => {
           </Link>
         </div>
 
+        {/* Loading State */}
         {loading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((item) => (
@@ -141,10 +155,12 @@ const Categories = () => {
             ))}
           </div>
         ) : error ? (
+          /* Error State */
           <div className="rounded-2xl border border-red-100 bg-white px-5 py-12 text-center">
             <p className="text-sm font-medium text-red-600">{error}</p>
 
             <button
+              type="button"
               onClick={fetchCategories}
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-800"
             >
@@ -153,6 +169,7 @@ const Categories = () => {
             </button>
           </div>
         ) : categories.length > 0 ? (
+          /* Categories */
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {categories.map((category) => {
               const Icon = category.icon;
@@ -160,7 +177,7 @@ const Categories = () => {
               return (
                 <Link
                   to="/categories"
-                  key={category.name}
+                  key={category.id}
                   className="group flex min-h-64 flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-2 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-100"
                 >
                   <div
@@ -192,6 +209,7 @@ const Categories = () => {
             })}
           </div>
         ) : (
+          /* Empty State */
           <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center">
             <GraduationCap className="mx-auto text-violet-400" size={38} />
 

@@ -16,9 +16,15 @@ const app = express();
 app.use(helmet());
 
 // CORS
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://exammaster-one.vercel.app",
+  process.env.CLIENT_URL?.replace(/\/$/, ""),
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
   }),
 );
@@ -41,6 +47,18 @@ app.use("/api/auth", authRoutes);
 
 // Contact form - messages go directly to admin email
 app.use("/api/contact", contactRoutes);
+
+// Exam categories
+app.use("/api/exam-categories", require("./routes/examCategoryRoutes"));
+
+// Subjects
+app.use("/api/subjects", require("./routes/subjectRoutes"));
+
+// Test series
+app.use("/api/test-series", require("./routes/testSeriesRoutes"));
+
+// Chapters
+app.use("/api/chapters", require("./routes/chapterRoutes"));
 
 // Tests and attempts
 app.use("/api/tests", require("./routes/testRoutes"));

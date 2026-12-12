@@ -13,24 +13,33 @@ import api from "../../services/api";
 
 const CallToAction = () => {
   const [totalStudents, setTotalStudents] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [statsError, setStatsError] = useState(false);
 
   const fetchOverview = useCallback(async () => {
     try {
+      setLoading(true);
       setStatsError(false);
 
       const response = await api.get("/tests/public/overview");
-
       const statistics = response.data?.data?.statistics;
 
-      if (statistics && Number.isFinite(Number(statistics.totalStudents))) {
-        setTotalStudents(Number(statistics.totalStudents));
+      const count = Number(statistics?.totalStudents);
+
+      if (
+        statistics?.totalStudents !== undefined &&
+        Number.isFinite(count) &&
+        count >= 0
+      ) {
+        setTotalStudents(count);
       } else {
         setStatsError(true);
       }
     } catch (error) {
       console.error("CTA statistics fetch error:", error);
       setStatsError(true);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -44,7 +53,7 @@ const CallToAction = () => {
   return (
     <section className="bg-white px-5 py-16 sm:px-8 sm:py-20 lg:px-10 lg:py-24">
       <div className="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-violet-700 via-violet-800 to-purple-950 px-6 py-14 shadow-2xl shadow-violet-200 sm:px-12 sm:py-20 lg:px-20">
-        {/* Decorative background */}
+        {/* Decorative Background */}
         <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border-[40px] border-white/5" />
 
         <div className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-purple-400/20 blur-3xl" />
@@ -60,13 +69,18 @@ const CallToAction = () => {
             YOUR FUTURE STARTS TODAY
           </div>
 
-          {/* Live student count */}
-          {totalStudents !== null && (
+          {/* Live Student Count */}
+          {loading ? (
+            <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-violet-100">
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              Loading student community...
+            </div>
+          ) : totalStudents !== null && !statsError ? (
             <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-violet-100">
               <GraduationCap size={16} className="text-violet-200" />
               Join {formatStudents(totalStudents)}+ registered students
             </div>
-          )}
+          ) : null}
 
           {/* Heading */}
           <h2 className="mt-7 text-3xl leading-tight font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
@@ -118,13 +132,15 @@ const CallToAction = () => {
             </div>
           </div>
 
-          {/* Retry statistics if the API is unavailable */}
+          {/* Retry Statistics */}
           {statsError && (
             <button
+              type="button"
               onClick={fetchOverview}
-              className="mt-6 inline-flex items-center gap-2 text-xs font-medium text-violet-200 transition hover:text-white"
+              disabled={loading}
+              className="mt-6 inline-flex items-center gap-2 text-xs font-medium text-violet-200 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <RefreshCw size={13} />
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
               Refresh student statistics
             </button>
           )}

@@ -55,7 +55,7 @@ const AboutFeatures = () => {
                 key={feature.title}
                 className="rounded-2xl border border-slate-100 bg-white p-7 shadow-sm transition hover:-translate-y-1 hover:border-purple-200 hover:shadow-lg"
               >
-                <div className="flex h-13 w-13 items-center justify-center rounded-xl bg-purple-100 text-purple-700">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-purple-100 text-purple-700">
                   <Icon size={25} />
                 </div>
 

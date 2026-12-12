@@ -16,6 +16,10 @@ import {
   Lock,
   RefreshCw,
   XCircle,
+  GraduationCap,
+  Layers,
+  FolderOpen,
+  Library,
 } from "lucide-react";
 
 import api from "../services/api";
@@ -23,6 +27,17 @@ import api from "../services/api";
 const getNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
+};
+
+// Supports both populated objects and legacy string values.
+const getDisplayName = (value, fallback = "") => {
+  if (!value) return fallback;
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  return value.name || value.title || value.label || fallback;
 };
 
 const AdminTestPreview = () => {
@@ -73,6 +88,24 @@ const AdminTestPreview = () => {
   const totalNegativeMarks = questions.reduce(
     (total, question) => total + getNumber(question?.negativeMarks),
     0,
+  );
+
+  // Academic hierarchy.
+  const academicHierarchy = {
+    category: getDisplayName(
+      test?.examCategory,
+      test?.category || "Uncategorized",
+    ),
+
+    subject: getDisplayName(test?.subjectRef, test?.subject || ""),
+
+    series: getDisplayName(test?.testSeries, ""),
+
+    chapter: getDisplayName(test?.chapter, ""),
+  };
+
+  const hasAcademicHierarchy = Boolean(
+    test?.examCategory || test?.subjectRef || test?.testSeries || test?.chapter,
   );
 
   const statusStyles = {
@@ -150,7 +183,8 @@ const AdminTestPreview = () => {
   return (
     <main className="px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Header */}
+        {/* HEADER */}
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <Link
@@ -166,7 +200,8 @@ const AdminTestPreview = () => {
             </h1>
 
             <p className="mt-1 text-sm text-gray-500">
-              Review test information, settings, questions and correct answers.
+              Review test information, academic organization, settings,
+              questions and correct answers.
             </p>
           </div>
 
@@ -177,7 +212,7 @@ const AdminTestPreview = () => {
               disabled={loading}
               className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
             >
-              <RefreshCw size={16} />
+              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
               Refresh
             </button>
 
@@ -190,7 +225,8 @@ const AdminTestPreview = () => {
           </div>
         </div>
 
-        {/* Test Overview */}
+        {/* TEST OVERVIEW */}
+
         <section className="overflow-hidden rounded-2xl bg-gradient-to-r from-violet-700 to-indigo-700 p-6 text-white sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -209,9 +245,11 @@ const AdminTestPreview = () => {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-violet-100">
-            <span>{test.category || "Uncategorized"}</span>
+            <span>{academicHierarchy.category}</span>
 
-            {test.subject && <span>• {test.subject}</span>}
+            {academicHierarchy.subject && (
+              <span>• {academicHierarchy.subject}</span>
+            )}
 
             {test.difficulty && <span>• {test.difficulty}</span>}
           </div>
@@ -241,7 +279,165 @@ const AdminTestPreview = () => {
           </div>
         </section>
 
-        {/* Examination Settings */}
+        {/* ACADEMIC HIERARCHY */}
+
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <GraduationCap size={21} className="text-violet-600" />
+
+                <h2 className="text-lg font-bold text-gray-900">
+                  Academic Organization
+                </h2>
+              </div>
+
+              <p className="mt-1 text-sm text-gray-500">
+                The category, subject, series and chapter associated with this
+                test.
+              </p>
+            </div>
+
+            <Link
+              to="/admin/academic-management"
+              className="inline-flex items-center gap-2 rounded-lg border border-violet-200 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-50"
+            >
+              <Library size={15} />
+              Manage Academics
+            </Link>
+          </div>
+
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            {/* CATEGORY */}
+
+            <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+              <div className="flex items-center gap-2 text-violet-700">
+                <GraduationCap size={19} />
+
+                <p className="text-xs font-bold uppercase tracking-wide">
+                  Exam Category
+                </p>
+              </div>
+
+              <p className="mt-3 break-words text-base font-bold text-gray-900">
+                {academicHierarchy.category}
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                School or competitive examination
+              </p>
+            </div>
+
+            {/* SUBJECT */}
+
+            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+              <div className="flex items-center gap-2 text-blue-700">
+                <BookOpen size={19} />
+
+                <p className="text-xs font-bold uppercase tracking-wide">
+                  Subject
+                </p>
+              </div>
+
+              <p className="mt-3 break-words text-base font-bold text-gray-900">
+                {academicHierarchy.subject || "Not assigned"}
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                Subject of the examination
+              </p>
+            </div>
+
+            {/* TEST SERIES */}
+
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+              <div className="flex items-center gap-2 text-indigo-700">
+                <Layers size={19} />
+
+                <p className="text-xs font-bold uppercase tracking-wide">
+                  Test Series
+                </p>
+              </div>
+
+              <p className="mt-3 break-words text-base font-bold text-gray-900">
+                {academicHierarchy.series || "Not assigned"}
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                Organized test series
+              </p>
+            </div>
+
+            {/* CHAPTER */}
+
+            <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4">
+              <div className="flex items-center gap-2 text-amber-700">
+                <FolderOpen size={19} />
+
+                <p className="text-xs font-bold uppercase tracking-wide">
+                  Chapter
+                </p>
+              </div>
+
+              <p className="mt-3 break-words text-base font-bold text-gray-900">
+                {academicHierarchy.chapter || "Not assigned"}
+              </p>
+
+              <p className="mt-1 text-xs text-gray-500">
+                Chapter-wise test organization
+              </p>
+            </div>
+          </div>
+
+          {!hasAcademicHierarchy && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-semibold text-amber-800">
+                Legacy test organization
+              </p>
+
+              <p className="mt-1 text-xs leading-5 text-amber-700">
+                This test uses the older category and subject fields. You can
+                assign it to the new academic hierarchy by editing the test.
+              </p>
+            </div>
+          )}
+
+          {/* HIERARCHY PATH */}
+
+          <div className="mt-5 rounded-xl bg-gray-50 p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-gray-500">
+              Test Organization Path
+            </p>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-700">
+              <span>{academicHierarchy.category}</span>
+
+              {academicHierarchy.subject && (
+                <>
+                  <span className="text-gray-400">→</span>
+                  <span>{academicHierarchy.subject}</span>
+                </>
+              )}
+
+              {academicHierarchy.series && (
+                <>
+                  <span className="text-gray-400">→</span>
+                  <span>{academicHierarchy.series}</span>
+                </>
+              )}
+
+              {academicHierarchy.chapter && (
+                <>
+                  <span className="text-gray-400">→</span>
+                  <span>{academicHierarchy.chapter}</span>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* EXAMINATION SETTINGS */}
+
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-lg font-bold text-gray-900">
             Examination Settings
@@ -314,7 +510,8 @@ const AdminTestPreview = () => {
           </div>
         </section>
 
-        {/* Questions */}
+        {/* QUESTIONS */}
+
         <section className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -447,7 +644,8 @@ const AdminTestPreview = () => {
                     </div>
                   )}
 
-                  {/* Correct Answer Status */}
+                  {/* CORRECT ANSWER */}
+
                   <div
                     className={`mt-4 flex items-center gap-2 rounded-xl p-3 text-sm font-semibold ${
                       hasCorrectAnswer
@@ -469,7 +667,8 @@ const AdminTestPreview = () => {
                     )}
                   </div>
 
-                  {/* Explanation */}
+                  {/* EXPLANATION */}
+
                   <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4">
                     <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-blue-700">
                       <Lightbulb size={15} />
@@ -486,7 +685,8 @@ const AdminTestPreview = () => {
           )}
         </section>
 
-        {/* Bottom Actions */}
+        {/* BOTTOM ACTIONS */}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-5">
           <Link
             to="/admin/tests"

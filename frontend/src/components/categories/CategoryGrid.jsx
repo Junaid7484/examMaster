@@ -1,12 +1,38 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Search, X, Layers3 } from "lucide-react";
 import CategoryCard from "./CategoryCard";
+import api from "../../services/api";
 
-const CategoryGrid = ({ categories }) => {
+const CategoryGrid = () => {
+  const [categories, setCategories] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get("/exam-categories");
+
+      const categoryData = response.data?.categories;
+
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
+    } catch (err) {
+      console.error("Failed to load categories:", err);
+      setError("Unable to load categories. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
 
   const filteredCategories = categories.filter((category) =>
-    `${category.name} ${category.description || ""}`
+    `${category.name || ""} ${category.description || ""}`
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase()),
   );
@@ -58,15 +84,38 @@ const CategoryGrid = ({ categories }) => {
 
         <div className="mt-8 flex items-center justify-between">
           <p className="text-sm font-medium text-slate-500">
-            {filteredCategories.length} categories found
+            {loading
+              ? "Loading categories..."
+              : `${filteredCategories.length} categories found`}
           </p>
         </div>
 
-        {filteredCategories.length > 0 ? (
+        {loading ? (
+          <div className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((item) => (
+              <div
+                key={item}
+                className="h-64 animate-pulse rounded-3xl bg-slate-100"
+              />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="mt-8 rounded-3xl border border-red-100 bg-red-50 px-6 py-12 text-center">
+            <p className="text-sm text-red-600">{error}</p>
+
+            <button
+              type="button"
+              onClick={fetchCategories}
+              className="mt-4 rounded-xl bg-purple-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-800"
+            >
+              Try Again
+            </button>
+          </div>
+        ) : filteredCategories.length > 0 ? (
           <div className="mt-6 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {filteredCategories.map((category, index) => (
               <CategoryCard
-                key={category.id ?? category.name}
+                key={category._id || category.id || category.name}
                 category={category}
                 index={index}
               />
@@ -83,7 +132,9 @@ const CategoryGrid = ({ categories }) => {
             </h3>
 
             <p className="mt-2 text-sm text-slate-500">
-              Try another search term.
+              {searchQuery
+                ? "Try another search term."
+                : "No categories are available yet."}
             </p>
           </div>
         )}

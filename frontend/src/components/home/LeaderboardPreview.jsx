@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Trophy, Medal, ArrowRight, Crown } from "lucide-react";
+import { Trophy, Medal, ArrowRight, Crown, RefreshCw } from "lucide-react";
 
 import api from "../../services/api";
 
@@ -9,50 +9,39 @@ const LeaderboardPreview = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  // Fetch real leaderboard data from backend
-  useEffect(() => {
-    const fetchLeaderboard = async () => {
-      try {
-        setLoading(true);
-        setError(false);
+  const fetchLeaderboard = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(false);
 
-        const response = await api.get("/attempts/leaderboard");
+      const response = await api.get("/attempts/leaderboard");
+      const leaderboardData = response.data?.data?.students;
 
-        const leaderboardData = response.data?.data?.students;
-
-        setStudents(
-          Array.isArray(leaderboardData) ? leaderboardData.slice(0, 4) : [],
-        );
-      } catch (err) {
-        console.error("Homepage Leaderboard Error:", err);
-        setError(true);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchLeaderboard();
+      setStudents(
+        Array.isArray(leaderboardData) ? leaderboardData.slice(0, 4) : [],
+      );
+    } catch (err) {
+      console.error("Homepage Leaderboard Error:", err);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    fetchLeaderboard();
+  }, [fetchLeaderboard]);
+
   const getRankStyle = (rank) => {
-    if (Number(rank) === 1) {
-      return "bg-amber-100 text-amber-700";
-    }
-
-    if (Number(rank) === 2) {
-      return "bg-slate-200 text-slate-700";
-    }
-
-    if (Number(rank) === 3) {
-      return "bg-orange-100 text-orange-700";
-    }
+    if (Number(rank) === 1) return "bg-amber-100 text-amber-700";
+    if (Number(rank) === 2) return "bg-slate-200 text-slate-700";
+    if (Number(rank) === 3) return "bg-orange-100 text-orange-700";
 
     return "bg-violet-50 text-violet-700";
   };
 
   const getRankIcon = (rank) => {
     if (Number(rank) === 1) return Crown;
-
     if ([2, 3].includes(Number(rank))) return Medal;
 
     return null;
@@ -61,7 +50,7 @@ const LeaderboardPreview = () => {
   return (
     <section className="bg-white py-16 sm:py-20 lg:py-24">
       <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 sm:px-8 lg:grid-cols-2 lg:gap-16 lg:px-10">
-        {/* Left content */}
+        {/* Left Content */}
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-2 text-xs font-bold tracking-wider text-violet-700">
             <Trophy size={16} />
@@ -138,9 +127,15 @@ const LeaderboardPreview = () => {
                     Unable to load leaderboard.
                   </p>
 
-                  <p className="mt-2 text-xs text-slate-500">
-                    Please visit the full leaderboard and try again.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={fetchLeaderboard}
+                    disabled={loading}
+                    className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-50"
+                  >
+                    <RefreshCw size={15} />
+                    Try Again
+                  </button>
                 </div>
               ) : students.length === 0 ? (
                 <div className="py-10 text-center">
@@ -155,38 +150,40 @@ const LeaderboardPreview = () => {
                   </p>
                 </div>
               ) : (
-                students.map((student) => {
+                students.map((student, index) => {
                   const RankIcon = getRankIcon(student.rank);
 
                   return (
                     <div
-                      key={student.id}
+                      key={
+                        student.id || student._id || `${student.rank}-${index}`
+                      }
                       className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3 transition hover:border-violet-200 hover:bg-violet-50/60 sm:gap-4 sm:p-4"
                     >
-                      {/* Rank */}
                       <div
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold ${getRankStyle(student.rank)}`}
                       >
-                        {RankIcon ? <RankIcon size={21} /> : `#${student.rank}`}
+                        {RankIcon ? (
+                          <RankIcon size={21} />
+                        ) : (
+                          `#${student.rank ?? index + 1}`
+                        )}
                       </div>
 
-                      {/* Student Initial */}
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 to-purple-200 text-sm font-extrabold text-violet-800">
                         {student.name?.charAt(0)?.toUpperCase() || "S"}
                       </div>
 
-                      {/* Student Name */}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-slate-900">
-                          {student.name}
+                          {student.name || "Student"}
                         </p>
 
                         <p className="mt-1 text-xs text-slate-500">
-                          Rank #{student.rank}
+                          Rank #{student.rank ?? index + 1}
                         </p>
                       </div>
 
-                      {/* Average Score */}
                       <div className="text-right">
                         <p className="text-lg font-extrabold text-violet-700">
                           {Number(student.score || 0).toFixed(0)}%

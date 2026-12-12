@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -15,6 +15,10 @@ import {
 
 import api from "../../../services/api";
 
+// ======================================================
+// INITIAL DATA
+// ======================================================
+
 const createEmptyQuestion = () => ({
   questionText: "",
   options: ["", "", "", ""],
@@ -29,6 +33,10 @@ const createInitialForm = () => ({
   description: "",
   category: "",
   subject: "",
+  examCategory: "",
+  subjectRef: "",
+  testSeries: "",
+  chapter: "",
   difficulty: "Beginner",
   duration: 30,
   passingPercentage: 40,
@@ -38,6 +46,39 @@ const createInitialForm = () => ({
   showExplanations: true,
   questions: [createEmptyQuestion()],
 });
+
+const getId = (value) => {
+  if (!value) return "";
+  return typeof value === "object" ? value._id || "" : value;
+};
+
+const extractList = (response, keys = []) => {
+  const data = response?.data;
+
+  if (Array.isArray(data)) return data;
+
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+    if (Array.isArray(data?.data?.[key])) return data.data[key];
+  }
+
+  if (Array.isArray(data?.data)) return data.data;
+
+  return [];
+};
+
+const normalizeQuestion = (question) => ({
+  ...createEmptyQuestion(),
+  ...question,
+  options:
+    Array.isArray(question.options) && question.options.length > 0
+      ? [...question.options]
+      : ["", "", "", ""],
+});
+
+// ======================================================
+// TEST FORM
+// ======================================================
 
 const TestForm = ({
   initialData,
@@ -49,35 +90,55 @@ const TestForm = ({
   const pdfInputRef = useRef(null);
 
   const [form, setForm] = useState(() => {
-    const defaults = createInitialForm();
-
-    if (!initialData) return defaults;
+    if (!initialData) return createInitialForm();
 
     return {
-      ...defaults,
+      ...createInitialForm(),
       ...initialData,
+      examCategory: getId(initialData.examCategory),
+      subjectRef: getId(initialData.subjectRef),
+      testSeries: getId(initialData.testSeries),
+      chapter: getId(initialData.chapter),
       questions:
         initialData.questions?.length > 0
-          ? initialData.questions.map((question) => ({
-              ...createEmptyQuestion(),
-              ...question,
-              options:
-                question.options?.length > 0
-                  ? [...question.options]
-                  : ["", "", "", ""],
-            }))
+          ? initialData.questions.map(normalizeQuestion)
           : [createEmptyQuestion()],
     };
   });
 
   const [formError, setFormError] = useState("");
 
-  // PDF import states
+  // ======================================================
+  // ACADEMIC HIERARCHY STATES
+  // ======================================================
+
+  const [examCategories, setExamCategories] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [testSeriesList, setTestSeriesList] = useState([]);
+  const [chapters, setChapters] = useState([]);
+
+  const [hierarchyLoading, setHierarchyLoading] = useState({
+    categories: false,
+    subjects: false,
+    series: false,
+    chapters: false,
+  });
+
+  const [hierarchyError, setHierarchyError] = useState("");
+
+  // ======================================================
+  // PDF STATES
+  // ======================================================
+
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState("");
   const [pdfSuccess, setPdfSuccess] = useState("");
   const [pdfFileName, setPdfFileName] = useState("");
   const [pdfReport, setPdfReport] = useState(null);
+
+  // ======================================================
+  // EDITING RESTRICTIONS
+  // ======================================================
 
   const lockedFields = editRestrictions?.lockedFields || {};
 
@@ -91,6 +152,278 @@ const TestForm = ({
   const hasPurchases = Boolean(editRestrictions?.hasPurchases);
 
   const isEditing = Boolean(initialData);
+
+  // ======================================================
+  // UPDATE FORM WHEN EDIT DATA CHANGES
+  // ======================================================
+
+  useEffect(() => {
+    if (!initialData) return;
+
+    setForm((previous) => ({
+      ...previous,
+      ...initialData,
+      examCategory: getId(initialData.examCategory),
+      subjectRef: getId(initialData.subjectRef),
+      testSeries: getId(initialData.testSeries),
+      chapter: getId(initialData.chapter),
+      questions:
+        initialData.questions?.length > 0
+          ? initialData.questions.map(normalizeQuestion)
+          : previous.questions,
+    }));
+  }, [initialData]);
+
+  // ======================================================
+  // LOAD EXAM CATEGORIES
+  // GET /api/exam-categories/admin
+  // ======================================================
+
+  useEffect(() => {
+    let active = true;
+
+    const loadCategories = async () => {
+      try {
+        setHierarchyLoading((previous) => ({
+          ...previous,
+          categories: true,
+        }));
+
+        setHierarchyError("");
+
+        const response = await api.get("/exam-categories/admin");
+
+        if (!active) return;
+
+        setExamCategories(
+          extractList(response, ["categories", "examCategories"]).filter(
+            (item) => item?.isActive !== false,
+          ),
+        );
+      } catch (error) {
+        if (active) {
+          setHierarchyError(
+            error.response?.data?.message || "Unable to load exam categories.",
+          );
+        }
+      } finally {
+        if (active) {
+          setHierarchyLoading((previous) => ({
+            ...previous,
+            categories: false,
+          }));
+        }
+      }
+    };
+
+    loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // ======================================================
+  // LOAD SUBJECTS
+  // GET /api/subjects/admin?examCategory=...
+  // ======================================================
+
+  useEffect(() => {
+    let active = true;
+
+    const loadSubjects = async () => {
+      setSubjects([]);
+
+      setHierarchyLoading((previous) => ({
+        ...previous,
+        subjects: Boolean(form.examCategory),
+      }));
+
+      if (!form.examCategory) {
+        setHierarchyLoading((previous) => ({
+          ...previous,
+          subjects: false,
+        }));
+        return;
+      }
+
+      try {
+        setHierarchyError("");
+
+        const response = await api.get("/subjects/admin", {
+          params: {
+            examCategory: form.examCategory,
+          },
+        });
+
+        if (!active) return;
+
+        setSubjects(
+          extractList(response, ["subjects"]).filter(
+            (item) => item?.isActive !== false,
+          ),
+        );
+      } catch (error) {
+        if (active) {
+          console.error("Load Subjects Error:", error.response?.data || error);
+
+          setSubjects([]);
+
+          setHierarchyError(
+            error.response?.data?.message || "Unable to load subjects.",
+          );
+        }
+      } finally {
+        if (active) {
+          setHierarchyLoading((previous) => ({
+            ...previous,
+            subjects: false,
+          }));
+        }
+      }
+    };
+
+    loadSubjects();
+
+    return () => {
+      active = false;
+    };
+  }, [form.examCategory]);
+
+  // ======================================================
+  // LOAD TEST SERIES
+  // GET /api/test-series/admin?subject=...
+  // ======================================================
+
+  useEffect(() => {
+    let active = true;
+
+    const loadTestSeries = async () => {
+      setTestSeriesList([]);
+
+      setHierarchyLoading((previous) => ({
+        ...previous,
+        series: Boolean(form.subjectRef),
+      }));
+
+      if (!form.subjectRef) {
+        setHierarchyLoading((previous) => ({
+          ...previous,
+          series: false,
+        }));
+        return;
+      }
+
+      try {
+        setHierarchyError("");
+
+        const response = await api.get("/test-series/admin", {
+          params: {
+            subject: form.subjectRef,
+          },
+        });
+
+        if (!active) return;
+
+        setTestSeriesList(
+          extractList(response, ["series", "testSeries"]).filter(
+            (item) => item?.isActive !== false,
+          ),
+        );
+      } catch (error) {
+        if (active) {
+          setTestSeriesList([]);
+
+          setHierarchyError(
+            error.response?.data?.message || "Unable to load test series.",
+          );
+        }
+      } finally {
+        if (active) {
+          setHierarchyLoading((previous) => ({
+            ...previous,
+            series: false,
+          }));
+        }
+      }
+    };
+
+    loadTestSeries();
+
+    return () => {
+      active = false;
+    };
+  }, [form.subjectRef]);
+
+  // ======================================================
+  // LOAD CHAPTERS
+  // GET /api/chapters/admin?examCategory=...&subject=...
+  // ======================================================
+
+  useEffect(() => {
+    let active = true;
+
+    const loadChapters = async () => {
+      setChapters([]);
+
+      setHierarchyLoading((previous) => ({
+        ...previous,
+        chapters: Boolean(form.subjectRef),
+      }));
+
+      if (!form.subjectRef) {
+        setHierarchyLoading((previous) => ({
+          ...previous,
+          chapters: false,
+        }));
+        return;
+      }
+
+      try {
+        setHierarchyError("");
+
+        const response = await api.get("/chapters/admin", {
+          params: {
+            examCategory: form.examCategory,
+            subject: form.subjectRef,
+          },
+        });
+
+        if (!active) return;
+
+        setChapters(
+          extractList(response, ["chapters"]).filter(
+            (item) => item?.isActive !== false,
+          ),
+        );
+      } catch (error) {
+        if (active) {
+          setChapters([]);
+
+          setHierarchyError(
+            error.response?.data?.message || "Unable to load chapters.",
+          );
+        }
+      } finally {
+        if (active) {
+          setHierarchyLoading((previous) => ({
+            ...previous,
+            chapters: false,
+          }));
+        }
+      }
+    };
+
+    loadChapters();
+
+    return () => {
+      active = false;
+    };
+  }, [form.subjectRef, form.examCategory]);
+
+  // ======================================================
+  // COMMON HELPERS
+  // ======================================================
 
   const inputClass = (locked = false) =>
     `w-full rounded-xl border px-4 py-3 outline-none transition ${
@@ -175,7 +508,10 @@ const TestForm = ({
       ...previous,
       questions: previous.questions.map((question, index) =>
         index === questionIndex && question.options.length < 6
-          ? { ...question, options: [...question.options, ""] }
+          ? {
+              ...question,
+              options: [...question.options, ""],
+            }
           : question,
       ),
     }));
@@ -212,7 +548,10 @@ const TestForm = ({
     setFormError("");
   };
 
-  // PDF extraction report helper
+  // ======================================================
+  // PDF REPORT
+  // ======================================================
+
   const createPDFReport = (data, importedCount = 0) => ({
     count: Number(data?.count ?? importedCount),
     skippedCount: Number(data?.skippedCount || 0),
@@ -223,7 +562,10 @@ const TestForm = ({
     requiresAnswerReview: data?.requiresAnswerReview !== false,
   });
 
-  // Automatically extract and import questions from PDF
+  // ======================================================
+  // PDF UPLOAD AND QUESTION EXTRACTION
+  // ======================================================
+
   const handlePDFUpload = async (event) => {
     const file = event.target.files?.[0];
 
@@ -277,7 +619,6 @@ const TestForm = ({
         );
       }
 
-      // Normalize every extracted question.
       const normalizedQuestions = data.questions.map((question, index) => {
         const options = Array.isArray(question.options)
           ? question.options.map((option) => String(option ?? "").trim())
@@ -300,15 +641,12 @@ const TestForm = ({
           ...createEmptyQuestion(),
           questionText: String(question.questionText).trim(),
           options,
-
-          // Never assume an answer when the PDF has no answer key.
           correctAnswer:
             Number.isInteger(parsedAnswer) &&
             parsedAnswer >= 0 &&
             parsedAnswer < options.length
               ? parsedAnswer
               : -1,
-
           explanation: String(question.explanation || ""),
           marks: Number(question.marks ?? 1),
           negativeMarks: Number(question.negativeMarks ?? 0),
@@ -317,7 +655,6 @@ const TestForm = ({
 
       const report = createPDFReport(data, normalizedQuestions.length);
 
-      // Keep the report count consistent with the questions actually imported.
       report.count = normalizedQuestions.length;
       setPdfReport(report);
 
@@ -329,8 +666,6 @@ const TestForm = ({
         return;
       }
 
-      // Automatically append extracted questions.
-      // Remove only the untouched default empty question.
       setForm((previous) => {
         const existingQuestions = previous.questions.filter(
           (question) =>
@@ -351,7 +686,6 @@ const TestForm = ({
 
       setFormError("");
 
-      // Scroll to the imported questions.
       setTimeout(() => {
         document.getElementById("test-questions-section")?.scrollIntoView({
           behavior: "smooth",
@@ -361,8 +695,6 @@ const TestForm = ({
     } catch (error) {
       const responseData = error.response?.data?.data || error.response?.data;
 
-      // Preserve extraction statistics even when the backend
-      // returns an error such as HTTP 422.
       if (responseData) {
         setPdfReport(createPDFReport(responseData));
       }
@@ -381,6 +713,10 @@ const TestForm = ({
     }
   };
 
+  // ======================================================
+  // FORM VALIDATION AND SUBMISSION
+  // ======================================================
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -393,8 +729,8 @@ const TestForm = ({
       return;
     }
 
-    if (!form.category.trim()) {
-      setFormError("Please enter a test category.");
+    if (!form.examCategory || !form.subjectRef) {
+      setFormError("Please select an exam category and subject.");
       return;
     }
 
@@ -484,15 +820,33 @@ const TestForm = ({
       }
     }
 
+    const selectedCategory = examCategories.find(
+      (item) => item._id === form.examCategory,
+    );
+
+    const selectedSubject = subjects.find(
+      (item) => item._id === form.subjectRef,
+    );
+
     const payload = {
       ...form,
       title: form.title.trim(),
       description: form.description.trim(),
-      category: form.category.trim(),
-      subject: form.subject.trim(),
+
+      // Keep legacy fields for backward compatibility.
+      category: selectedCategory?.name || form.category.trim(),
+      subject: selectedSubject?.name || form.subject.trim(),
+
+      // Academic hierarchy references.
+      examCategory: form.examCategory || null,
+      subjectRef: form.subjectRef || null,
+      testSeries: form.testSeries || null,
+      chapter: form.chapter || null,
+
       duration: Number(form.duration),
       passingPercentage: Number(form.passingPercentage),
       price: form.accessType === "paid" ? Number(form.price) : 0,
+
       questions: form.questions.map((question) => ({
         ...question,
         questionText: question.questionText.trim(),
@@ -515,6 +869,10 @@ const TestForm = ({
     }
   };
 
+  // ======================================================
+  // UI
+  // ======================================================
+
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
       {formError && (
@@ -526,7 +884,8 @@ const TestForm = ({
         </div>
       )}
 
-      {/* Editing Restrictions */}
+      {/* EDITING RESTRICTIONS */}
+
       {isEditing && (hasAttempts || hasPurchases) && (
         <section className="space-y-3">
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -584,7 +943,8 @@ const TestForm = ({
         </section>
       )}
 
-      {/* Basic Details */}
+      {/* BASIC TEST DETAILS */}
+
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
         <div className="mb-6 flex items-center gap-3">
           <div className="rounded-xl bg-violet-100 p-3 text-violet-700">
@@ -632,33 +992,192 @@ const TestForm = ({
             />
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-gray-700">
-              Category *
-            </label>
+          {/* ACADEMIC HIERARCHY */}
 
-            <input
-              required
-              maxLength={100}
-              value={form.category}
-              onChange={(e) => updateField("category", e.target.value)}
-              placeholder="e.g. Competitive Exams"
-              className={inputClass()}
-            />
+          <div className="md:col-span-2">
+            <div className="mb-4">
+              <h3 className="text-base font-bold text-gray-900">
+                Exam & Test Organization
+              </h3>
+
+              <p className="mt-1 text-sm text-gray-500">
+                Choose an exam category, then its subject, test series and
+                chapter.
+              </p>
+            </div>
+
+            {hierarchyError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {hierarchyError}
+              </div>
+            )}
+
+            <div className="grid gap-5 md:grid-cols-2">
+              {/* CATEGORY */}
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Exam Category *
+                </label>
+
+                <select
+                  required
+                  value={form.examCategory}
+                  disabled={hierarchyLoading.categories}
+                  onChange={(e) => {
+                    const selected = examCategories.find(
+                      (item) => item._id === e.target.value,
+                    );
+
+                    setForm((previous) => ({
+                      ...previous,
+                      examCategory: e.target.value,
+                      category: selected?.name || "",
+                      subjectRef: "",
+                      subject: "",
+                      testSeries: "",
+                      chapter: "",
+                    }));
+
+                    setSubjects([]);
+                    setTestSeriesList([]);
+                    setChapters([]);
+                    setHierarchyError("");
+                    setFormError("");
+                  }}
+                  className={inputClass(hierarchyLoading.categories)}
+                >
+                  <option value="">
+                    {hierarchyLoading.categories
+                      ? "Loading exam categories..."
+                      : "Select exam category"}
+                  </option>
+
+                  {examCategories.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* SUBJECT */}
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Subject *
+                </label>
+
+                <select
+                  required
+                  value={form.subjectRef}
+                  disabled={!form.examCategory || hierarchyLoading.subjects}
+                  onChange={(e) => {
+                    const selected = subjects.find(
+                      (item) => item._id === e.target.value,
+                    );
+
+                    setForm((previous) => ({
+                      ...previous,
+                      subjectRef: e.target.value,
+                      subject: selected?.name || "",
+                      testSeries: "",
+                      chapter: "",
+                    }));
+
+                    setTestSeriesList([]);
+                    setChapters([]);
+                    setHierarchyError("");
+                    setFormError("");
+                  }}
+                  className={inputClass(
+                    !form.examCategory || hierarchyLoading.subjects,
+                  )}
+                >
+                  <option value="">
+                    {!form.examCategory
+                      ? "Select exam category first"
+                      : hierarchyLoading.subjects
+                        ? "Loading subjects..."
+                        : "Select subject"}
+                  </option>
+
+                  {subjects.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* TEST SERIES */}
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Test Series
+                </label>
+
+                <select
+                  value={form.testSeries}
+                  disabled={!form.subjectRef || hierarchyLoading.series}
+                  onChange={(e) => updateField("testSeries", e.target.value)}
+                  className={inputClass(
+                    !form.subjectRef || hierarchyLoading.series,
+                  )}
+                >
+                  <option value="">
+                    {!form.subjectRef
+                      ? "Select subject first"
+                      : hierarchyLoading.series
+                        ? "Loading test series..."
+                        : "Select test series (optional)"}
+                  </option>
+
+                  {testSeriesList.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* CHAPTER */}
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-gray-700">
+                  Chapter
+                </label>
+
+                <select
+                  value={form.chapter}
+                  disabled={!form.subjectRef || hierarchyLoading.chapters}
+                  onChange={(e) => updateField("chapter", e.target.value)}
+                  className={inputClass(
+                    !form.subjectRef || hierarchyLoading.chapters,
+                  )}
+                >
+                  <option value="">
+                    {!form.subjectRef
+                      ? "Select subject first"
+                      : hierarchyLoading.chapters
+                        ? "Loading chapters..."
+                        : "Select chapter (optional)"}
+                  </option>
+
+                  {chapters.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm font-semibold text-gray-700">
-              Subject
-            </label>
-
-            <input
-              value={form.subject}
-              onChange={(e) => updateField("subject", e.target.value)}
-              placeholder="e.g. Mathematics"
-              className={inputClass()}
-            />
-          </div>
+          {/* DIFFICULTY */}
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-gray-700">
@@ -675,6 +1194,8 @@ const TestForm = ({
               <option value="Advanced">Advanced</option>
             </select>
           </div>
+
+          {/* DURATION */}
 
           <div>
             <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700">
@@ -698,6 +1219,8 @@ const TestForm = ({
               </p>
             )}
           </div>
+
+          {/* PASSING PERCENTAGE */}
 
           <div>
             <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700">
@@ -726,7 +1249,8 @@ const TestForm = ({
         </div>
       </section>
 
-      {/* Test Settings */}
+      {/* TEST SETTINGS */}
+
       <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
         <div className="mb-6 flex items-center gap-3">
           <div className="rounded-xl bg-indigo-100 p-3 text-indigo-700">
@@ -822,7 +1346,8 @@ const TestForm = ({
         </div>
       </section>
 
-      {/* Questions and PDF Import */}
+      {/* PDF IMPORT AND QUESTIONS */}
+
       <section id="test-questions-section" className="space-y-5">
         {!questionsLocked && (
           <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm sm:p-7">
@@ -838,8 +1363,7 @@ const TestForm = ({
 
                 <p className="mt-1 text-sm leading-6 text-gray-500">
                   Upload your question paper. All questions successfully
-                  extracted from the PDF will automatically appear below. You do
-                  not need to type them manually.
+                  extracted from the PDF will automatically appear below.
                 </p>
 
                 <p className="mt-2 text-xs text-green-700">
@@ -907,12 +1431,12 @@ const TestForm = ({
                 className="mt-4 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800"
               >
                 <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
-
                 <p>{pdfSuccess}</p>
               </div>
             )}
 
-            {/* PDF Extraction Report */}
+            {/* PDF EXTRACTION REPORT */}
+
             {pdfReport && (
               <div className="mt-5 space-y-4 rounded-2xl border border-violet-200 bg-violet-50/50 p-4 sm:p-5">
                 <div className="flex items-center gap-2">
@@ -928,7 +1452,6 @@ const TestForm = ({
                     <p className="text-xs font-medium text-gray-500">
                       Imported
                     </p>
-
                     <p className="mt-1 text-2xl font-bold text-green-600">
                       {pdfReport.count}
                     </p>
@@ -936,7 +1459,6 @@ const TestForm = ({
 
                   <div className="rounded-xl border border-gray-100 bg-white p-3">
                     <p className="text-xs font-medium text-gray-500">Skipped</p>
-
                     <p className="mt-1 text-2xl font-bold text-amber-600">
                       {pdfReport.skippedCount}
                     </p>
@@ -946,7 +1468,6 @@ const TestForm = ({
                     <p className="text-xs font-medium text-gray-500">
                       Duplicates
                     </p>
-
                     <p className="mt-1 text-2xl font-bold text-orange-600">
                       {pdfReport.duplicateCount}
                     </p>
@@ -954,7 +1475,6 @@ const TestForm = ({
 
                   <div className="rounded-xl border border-gray-100 bg-white p-3">
                     <p className="text-xs font-medium text-gray-500">Pages</p>
-
                     <p className="mt-1 text-2xl font-bold text-violet-700">
                       {pdfReport.pages}
                     </p>
@@ -1016,7 +1536,8 @@ const TestForm = ({
           </div>
         )}
 
-        {/* Questions Heading */}
+        {/* QUESTIONS HEADING */}
+
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900">
@@ -1043,7 +1564,8 @@ const TestForm = ({
           )}
         </div>
 
-        {/* Question Editor */}
+        {/* QUESTION EDITOR */}
+
         {form.questions.map((question, questionIndex) => (
           <div
             key={question._id || questionIndex}
@@ -1214,7 +1736,8 @@ const TestForm = ({
         ))}
       </section>
 
-      {/* Submit */}
+      {/* SUBMIT */}
+
       <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
         <button
           type="submit"

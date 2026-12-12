@@ -1,5 +1,9 @@
 const mongoose = require("mongoose");
 const Test = require("../models/Test");
+const ExamCategory = require("../models/ExamCategory");
+const Subject = require("../models/Subject");
+const TestSeries = require("../models/TestSeries");
+const Chapter = require("../models/Chapter");
 const Student = require("../models/Student");
 const TestAttempt = require("../models/TestAttempt");
 const Payment = require("../models/Payment");
@@ -94,9 +98,152 @@ const validateOptionalString = (value, fieldName, maxLength) => {
 };
 
 const validateOptionalBoolean = (value, fieldName) => {
-  if (value !== undefined && typeof value !== "boolean") {
+  if (value === undefined) return;
+
+  if (typeof value !== "boolean") {
     throw new Error(`${fieldName} must be true or false.`);
   }
+};
+
+const applyHierarchyFilters = (query, filter) => {
+  const hierarchyFields = [
+    "examCategory",
+    "subjectRef",
+    "testSeries",
+    "chapter",
+  ];
+
+  for (const field of hierarchyFields) {
+    const value = query[field];
+
+    if (value === undefined || value === "") {
+      continue;
+    }
+
+    if (typeof value !== "string" || !mongoose.isValidObjectId(value)) {
+      return `Invalid ${field} filter.`;
+    }
+
+    filter[field] = value;
+  }
+
+  // Backward compatibility with existing subject string filters.
+  if (query.subject !== undefined) {
+    if (typeof query.subject !== "string" || query.subject.length > 100) {
+      return "Invalid subject filter.";
+    }
+
+    filter.subject = query.subject;
+  }
+
+  return null;
+};
+
+// ======================================================
+// TEST HIERARCHY VALIDATION
+// ======================================================
+
+const resolveTestHierarchy = async (payload, existingTest = null) => {
+  const fields = ["examCategory", "subjectRef", "testSeries", "chapter"];
+  const values = {};
+
+  for (const field of fields) {
+    values[field] = Object.prototype.hasOwnProperty.call(payload, field)
+      ? payload[field]
+      : existingTest?.[field] || null;
+  }
+
+  const hasHierarchy = fields.some(
+    (field) =>
+      values[field] !== null &&
+      values[field] !== undefined &&
+      values[field] !== "",
+  );
+
+  // Keep older tests using category/subject text fully compatible.
+  if (!hasHierarchy) {
+    return {
+      category: payload.category ?? existingTest?.category ?? "",
+      subject: payload.subject ?? existingTest?.subject ?? "",
+      examCategory: null,
+      subjectRef: null,
+      testSeries: null,
+      chapter: null,
+    };
+  }
+
+  if (!values.examCategory || !values.subjectRef) {
+    throw new Error("Please select both an exam category and a subject.");
+  }
+
+  for (const field of fields) {
+    if (values[field] && !mongoose.isValidObjectId(values[field])) {
+      throw new Error(`Invalid ${field} ID.`);
+    }
+  }
+
+  const [examCategory, subject] = await Promise.all([
+    ExamCategory.findById(values.examCategory),
+    Subject.findById(values.subjectRef),
+  ]);
+
+  if (!examCategory || !examCategory.isActive) {
+    throw new Error("Selected exam category does not exist or is inactive.");
+  }
+
+  if (!subject || !subject.isActive) {
+    throw new Error("Selected subject does not exist or is inactive.");
+  }
+
+  if (String(subject.examCategory) !== String(examCategory._id)) {
+    throw new Error(
+      "The selected subject does not belong to the selected exam category.",
+    );
+  }
+
+  let selectedSeries = null;
+  let selectedChapter = null;
+
+  if (values.testSeries) {
+    selectedSeries = await TestSeries.findById(values.testSeries);
+
+    if (
+      !selectedSeries ||
+      !selectedSeries.isActive ||
+      String(selectedSeries.examCategory) !== String(examCategory._id) ||
+      String(selectedSeries.subject) !== String(subject._id)
+    ) {
+      throw new Error(
+        "The selected test series does not belong to this subject and exam category.",
+      );
+    }
+  }
+
+  if (values.chapter) {
+    selectedChapter = await Chapter.findById(values.chapter);
+
+    if (
+      !selectedChapter ||
+      !selectedChapter.isActive ||
+      String(selectedChapter.examCategory) !== String(examCategory._id) ||
+      String(selectedChapter.subject) !== String(subject._id)
+    ) {
+      throw new Error(
+        "The selected chapter does not belong to this subject and exam category.",
+      );
+    }
+  }
+
+  return {
+    examCategory: examCategory._id,
+    subjectRef: subject._id,
+    testSeries: selectedSeries?._id || null,
+    chapter: selectedChapter?._id || null,
+
+    // Keep legacy fields synchronized for existing pages and filters.
+    category: examCategory.name,
+    subject: subject.name,
+  };
 };
 
 const sanitizeTest = (test) => {
@@ -106,7 +253,6 @@ const sanitizeTest = (test) => {
     ...data,
     questions: (data.questions || []).map((question) => {
       const { correctAnswer, explanation, ...safeQuestion } = question;
-
       return safeQuestion;
     }),
   };
@@ -312,6 +458,15 @@ const extractQuestionsFromText = (text) => {
 
     if (!currentQuestion) continue;
 
+    // First check for multiple options on the same line.
+    // Example: (A) Option 1 (B) Option 2
+    // This must run before optionPattern.
+    if (processInlineOptions(line)) {
+      continue;
+    }
+
+    // Then check for a single option on its own line.
+    // Example: (A) Option 1
     const optionMatch = line.match(optionPattern);
 
     if (optionMatch) {
@@ -329,13 +484,8 @@ const extractQuestionsFromText = (text) => {
       }
 
       currentQuestion.options.push((optionMatch[3] || "").trim());
-
       currentOption = currentQuestion.options.length - 1;
 
-      continue;
-    }
-
-    if (processInlineOptions(line)) {
       continue;
     }
 
@@ -378,7 +528,6 @@ const extractTextUsingOCR = async (pdfBuffer) => {
       }
 
       const imageBuffer = Buffer.from(pageImage);
-
       const result = await worker.recognize(imageBuffer);
 
       fullText += `\n${result?.data?.text || ""}\n`;
@@ -529,6 +678,10 @@ const createTest = async (req, res) => {
       description,
       category,
       subject,
+      examCategory,
+      subjectRef,
+      testSeries,
+      chapter,
       difficulty,
       duration,
       questions,
@@ -540,18 +693,22 @@ const createTest = async (req, res) => {
       showExplanations,
     } = body;
 
+    const hasHierarchy = Boolean(
+      examCategory || subjectRef || testSeries || chapter,
+    );
+
     if (
       typeof title !== "string" ||
       !title.trim() ||
-      typeof category !== "string" ||
-      !category.trim() ||
+      (!hasHierarchy && (typeof category !== "string" || !category.trim())) ||
       duration === undefined ||
       !Array.isArray(questions) ||
       questions.length === 0
     ) {
       return res.status(400).json({
         success: false,
-        message: "Title, category, duration and questions are required.",
+        message:
+          "Title, category (or exam hierarchy), duration and questions are required.",
       });
     }
 
@@ -559,7 +716,6 @@ const createTest = async (req, res) => {
     validateOptionalString(subject, "Subject", 100);
 
     validateOptionalBoolean(shuffleQuestions, "Shuffle questions");
-
     validateOptionalBoolean(showExplanations, "Show explanations");
 
     if (questions.length > MAX_QUESTIONS_PER_TEST) {
@@ -569,11 +725,19 @@ const createTest = async (req, res) => {
       });
     }
 
+    const hierarchy = await resolveTestHierarchy({
+      category,
+      subject,
+      examCategory,
+      subjectRef,
+      testSeries,
+      chapter,
+    });
+
     const test = await Test.create({
       title,
       description,
-      category,
-      subject,
+      ...hierarchy,
       difficulty,
       duration,
       questions,
@@ -611,7 +775,15 @@ const createTest = async (req, res) => {
 
 const getAllTests = async (req, res) => {
   try {
-    const { category, difficulty, accessType } = req.query;
+    const {
+      category,
+      difficulty,
+      accessType,
+      examCategory,
+      subjectRef,
+      testSeries,
+      chapter,
+    } = req.query;
 
     const { page, limit } = getPagination(req.query);
     const search = validateSearch(req.query.search);
@@ -621,6 +793,7 @@ const getAllTests = async (req, res) => {
       isActive: true,
     };
 
+    // Legacy category filter
     if (category !== undefined) {
       if (typeof category !== "string" || category.length > 100) {
         return res.status(400).json({
@@ -632,6 +805,28 @@ const getAllTests = async (req, res) => {
       filter.category = category;
     }
 
+    // Hierarchy ID filters
+    const hierarchyFilters = {
+      examCategory,
+      subjectRef,
+      testSeries,
+      chapter,
+    };
+
+    for (const [field, value] of Object.entries(hierarchyFilters)) {
+      if (value === undefined || value === "") continue;
+
+      if (typeof value !== "string" || !mongoose.isValidObjectId(value)) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid ${field} filter.`,
+        });
+      }
+
+      filter[field] = value;
+    }
+
+    // Difficulty filter
     if (difficulty !== undefined) {
       if (
         typeof difficulty !== "string" ||
@@ -646,6 +841,7 @@ const getAllTests = async (req, res) => {
       filter.difficulty = difficulty;
     }
 
+    // Free / paid filter
     if (accessType !== undefined) {
       if (
         typeof accessType !== "string" ||
@@ -660,6 +856,7 @@ const getAllTests = async (req, res) => {
       filter.accessType = accessType;
     }
 
+    // Search filter
     if (search) {
       const safeSearch = {
         $regex: escapeRegex(search),
@@ -721,7 +918,12 @@ const getTestById = async (req, res) => {
       _id: id,
       status: "published",
       isActive: true,
-    }).lean();
+    })
+      .populate("examCategory")
+      .populate("subjectRef")
+      .populate("testSeries")
+      .populate("chapter")
+      .lean();
 
     if (!test) {
       return res.status(404).json({
@@ -757,6 +959,7 @@ const getAdminTests = async (req, res) => {
 
     const filter = {};
 
+    // Legacy category filter
     if (category !== undefined) {
       if (typeof category !== "string" || category.length > 100) {
         return res.status(400).json({
@@ -766,6 +969,16 @@ const getAdminTests = async (req, res) => {
       }
 
       filter.category = category;
+    }
+
+    // New exam hierarchy filters
+    const hierarchyError = applyHierarchyFilters(req.query, filter);
+
+    if (hierarchyError) {
+      return res.status(400).json({
+        success: false,
+        message: hierarchyError,
+      });
     }
 
     if (difficulty !== undefined) {
@@ -826,6 +1039,10 @@ const getAdminTests = async (req, res) => {
     const [tests, total] = await Promise.all([
       Test.find(filter)
         .populate("createdBy", "name email")
+        .populate("examCategory")
+        .populate("subjectRef")
+        .populate("testSeries")
+        .populate("chapter")
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -869,7 +1086,12 @@ const getAdminTestById = async (req, res) => {
       });
     }
 
-    const test = await Test.findById(id).populate("createdBy", "name email");
+    const test = await Test.findById(id)
+      .populate("createdBy", "name email")
+      .populate("examCategory")
+      .populate("subjectRef")
+      .populate("testSeries")
+      .populate("chapter");
 
     if (!test) {
       return res.status(404).json({
@@ -934,6 +1156,10 @@ const updateTest = async (req, res) => {
       "description",
       "category",
       "subject",
+      "examCategory",
+      "subjectRef",
+      "testSeries",
+      "chapter",
       "difficulty",
       "duration",
       "questions",
@@ -980,7 +1206,6 @@ const updateTest = async (req, res) => {
     }
 
     validateOptionalBoolean(updates.shuffleQuestions, "Shuffle questions");
-
     validateOptionalBoolean(updates.showExplanations, "Show explanations");
 
     if (
@@ -1083,10 +1308,14 @@ const updateTest = async (req, res) => {
       });
     }
 
+    // Validate the selected hierarchy before saving any changes.
+    const hierarchy = await resolveTestHierarchy(updates, test);
+
     const shouldNotify =
       test.status !== "published" && updates.status === "published";
 
-    Object.assign(test, updates);
+    // Keep legacy category/subject fields synchronized.
+    Object.assign(test, updates, hierarchy);
 
     // Document save runs schema validation and the totalMarks hook.
     await test.save();

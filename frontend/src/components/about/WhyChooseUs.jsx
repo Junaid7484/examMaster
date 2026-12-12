@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Target, CheckCircle, GraduationCap, ArrowRight } from "lucide-react";
+import { CheckCircle, GraduationCap, ArrowRight } from "lucide-react";
 
 const WhyChooseUs = () => {
   const benefits = [
@@ -32,6 +32,7 @@ const WhyChooseUs = () => {
             {benefits.map((benefit) => (
               <div key={benefit} className="flex items-center gap-3">
                 <CheckCircle size={21} className="shrink-0 text-purple-600" />
+
                 <span className="text-sm font-medium text-slate-700 sm:text-base">
                   {benefit}
                 </span>
@@ -72,11 +73,15 @@ const WhyChooseUs = () => {
 
               <div className="mt-4 flex flex-wrap items-center gap-2 text-sm font-bold">
                 <span className="rounded-lg bg-white/15 px-3 py-2">Learn</span>
+
                 <ArrowRight size={16} />
+
                 <span className="rounded-lg bg-white/15 px-3 py-2">
                   Practice
                 </span>
+
                 <ArrowRight size={16} />
+
                 <span className="rounded-lg bg-white/15 px-3 py-2">
                   Improve
                 </span>

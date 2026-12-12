@@ -19,6 +19,7 @@ import {
   ListChecks,
   Users,
   TrendingUp,
+  Layers
 } from "lucide-react";
 
 import { useAuth } from "../../../context/AuthContext";
@@ -66,6 +67,16 @@ const navigationGroups = [
         title: "Notifications",
         icon: Bell,
         link: "/admin/notifications",
+      },
+      {
+        title: "Academic Management",
+        icon: BookOpen,
+        link: "/admin/academic-management",
+      },
+      {
+        title: "Test Series Management",
+        icon: Layers,
+        link: "/admin/test-series",
       },
       {
         title: "Leaderboard",

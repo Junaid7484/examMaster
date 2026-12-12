@@ -46,11 +46,17 @@ import AdminTestPreview from "../pages/AdminTestPreview";
 import AdminTestAnalytics from "../pages/AdminTestAnalytics";
 import AdminStudents from "../pages/AdminStudents";
 import AdminStudentPerformance from "../pages/AdminStudentPerformance";
+import AdminAcademicManagement from "../pages/AdminAcademicManagement";
+import TestSeriesManagement from "../pages/TestSeriesManagement";
+
+// Academic Browsing Pages
+import ExamCategoryBrowser from "../pages/ExamCategoryBrowser";
+import PublicTestBrowser from "../pages/PublicTestBrowser";
 
 const AppRoutes = () => {
   return (
     <Routes>
-      {/* PUBLIC PAGES */}
+      {/* ================= PUBLIC PAGES ================= */}
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
@@ -58,15 +64,20 @@ const AppRoutes = () => {
         <Route path="/categories" element={<Categories />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/contact" element={<Contact />} />
+
+        {/* Academic Browsing */}
+        <Route path="/tests/browse" element={<ExamCategoryBrowser />} />
+
+        <Route path="/tests/all" element={<PublicTestBrowser />} />
       </Route>
 
-      {/* AUTHENTICATION PAGES */}
+      {/* ================= AUTHENTICATION PAGES ================= */}
       <Route path="/register" element={<Register />} />
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
 
-      {/* STUDENT PROTECTED ROUTES */}
+      {/* ================= STUDENT PROTECTED ROUTES ================= */}
       <Route element={<ProtectedRoute allowedRoles={["student"]} />}>
         <Route path="/student/tests/:testId" element={<StudentTest />} />
 
@@ -100,7 +111,7 @@ const AppRoutes = () => {
         </Route>
       </Route>
 
-      {/* ADMIN PROTECTED ROUTES */}
+      {/* ================= ADMIN PROTECTED ROUTES ================= */}
       <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
         <Route element={<AdminLayout />}>
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
@@ -132,6 +143,13 @@ const AppRoutes = () => {
             path="/admin/tests/view/:testId"
             element={<AdminTestPreview />}
           />
+
+          <Route
+            path="/admin/academic-management"
+            element={<AdminAcademicManagement />}
+          />
+
+          <Route path="/admin/test-series" element={<TestSeriesManagement />} />
 
           <Route
             path="/admin/test-analytics"

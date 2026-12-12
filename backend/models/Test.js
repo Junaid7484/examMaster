@@ -33,8 +33,8 @@ const questionSchema = new mongoose.Schema(
       },
     },
 
-    // Correct answer is stored as a zero-based option index.
-    // Never expose this field to students before submission.
+    // Correct answer is a zero-based option index.
+    // Never expose this field before test submission.
     correctAnswer: {
       type: Number,
       required: [true, "Correct answer is required"],
@@ -95,6 +95,7 @@ const testSchema = new mongoose.Schema(
       maxlength: 2000,
     },
 
+    // Existing fields preserved for backward compatibility.
     category: {
       type: String,
       required: [true, "Test category is required"],
@@ -108,6 +109,35 @@ const testSchema = new mongoose.Schema(
       trim: true,
       default: "",
       maxlength: 100,
+    },
+
+    // New hierarchy references.
+    examCategory: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ExamCategory",
+      default: null,
+      index: true,
+    },
+
+    subjectRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Subject",
+      default: null,
+      index: true,
+    },
+
+    testSeries: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TestSeries",
+      default: null,
+      index: true,
+    },
+
+    chapter: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Chapter",
+      default: null,
+      index: true,
     },
 
     difficulty: {
@@ -201,7 +231,7 @@ const testSchema = new mongoose.Schema(
 // --------------------------------------------------
 
 testSchema.pre("save", function () {
-  // Recalculate total marks from the actual questions.
+  // Recalculate total marks from actual questions.
   this.totalMarks = this.questions.reduce(
     (total, question) => total + question.marks,
     0,
@@ -217,8 +247,22 @@ testSchema.pre("save", function () {
 // INDEXES
 // --------------------------------------------------
 
-testSchema.index({ status: 1, isActive: 1, category: 1 });
+testSchema.index({
+  status: 1,
+  isActive: 1,
+  category: 1,
+});
+
 testSchema.index({ createdAt: -1 });
+
+testSchema.index({
+  examCategory: 1,
+  subjectRef: 1,
+  testSeries: 1,
+  chapter: 1,
+  status: 1,
+  isActive: 1,
+});
 
 // --------------------------------------------------
 // MODEL
